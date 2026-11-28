@@ -53,9 +53,13 @@
                 "overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;";
             document.body.appendChild(liveRegion);
         }
-        liveRegion.textContent = message;
+        /* 剛插入 DOM 的 live region 常不會播報，所以稍後再寫入文字。 */
         window.clearTimeout(liveTimer);
-        liveTimer = window.setTimeout(function () { liveRegion.textContent = ""; }, 1400);
+        liveRegion.textContent = "";
+        liveTimer = window.setTimeout(function () {
+            liveRegion.textContent = message;
+            liveTimer = window.setTimeout(function () { liveRegion.textContent = ""; }, 1400);
+        }, 100);
     }
 
     function flash(button, message) {

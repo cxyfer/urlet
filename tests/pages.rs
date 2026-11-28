@@ -299,7 +299,9 @@ async fn failed_login_banner_is_an_alert_in_every_design() {
             theme.key()
         );
         assert!(
-            response.body.contains("role=\"alert\""),
+            response
+                .body
+                .contains("class=\"alert alert-error\" role=\"alert\""),
             "{} 的登入錯誤橫幅缺少 role=\"alert\"",
             theme.key()
         );
