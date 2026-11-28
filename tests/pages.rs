@@ -387,6 +387,41 @@ async fn short_link_forms_create_update_and_delete() {
     assert!(list.body.contains("No links match this filter") || !list.body.contains("promo"));
 }
 
+/// 被拒絕的送出是整頁重繪、頁面從頂端載入；只有帶錯誤時，目標網址欄位才帶
+/// `autofocus`，讓瀏覽器把欄位與正上方的錯誤訊息捲進畫面（無 JS 也成立）。
+#[tokio::test]
+async fn rejected_link_form_focuses_the_destination_only_on_error() {
+    let app = TestApp::spawn().await;
+    let (cookie, _) = app.register("user@example.com", "supersecret").await;
+
+    let normal = app.get_as("/app", &cookie).await;
+    assert_eq!(normal.status, StatusCode::OK);
+    assert!(normal.body.contains("name=\"target_url\""));
+    assert!(
+        !normal.body.contains("autofocus"),
+        "a normal dashboard load must not steal focus"
+    );
+
+    let rejected = app
+        .send(post_form_as(
+            "/app/urls",
+            "target_url=ftp%3A%2F%2Fbad",
+            &cookie,
+        ))
+        .await;
+    assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(rejected.body.contains("alert alert-error"));
+    let input_start = rejected
+        .body
+        .find("id=\"target_url\"")
+        .expect("destination input");
+    let input_end = rejected.body[input_start..].find('>').expect("tag end") + input_start;
+    assert!(
+        rejected.body[input_start..input_end].contains("autofocus"),
+        "the destination input carries the focus hook after a rejection"
+    );
+}
+
 #[tokio::test]
 async fn create_form_reports_errors_with_inline_messages_and_retains_values() {
     let app = TestApp::spawn().await;

@@ -88,6 +88,39 @@ fn api_body(target: &str) -> Value {
     json!({ "target_url": target })
 }
 
+/// 被拒絕的首頁表單：驗證錯誤整頁重繪並聚焦目標網址欄位；其餘失敗以轉址帶回
+/// `#shorten`，訊息所在的區塊才會在載入時捲進畫面。一般載入不搶焦點。
+#[tokio::test]
+async fn a_rejected_landing_form_brings_the_error_into_view() {
+    let app = TestApp::spawn().await;
+    open_to_guests(&app).await;
+
+    let normal = app.get("/").await;
+    assert!(normal.body.contains("id=\"public_target_url\""));
+    assert!(
+        !normal.body.contains("autofocus"),
+        "a normal landing load must not steal focus"
+    );
+
+    let invalid = submit(&app, "target_url=ftp%3A%2F%2Fbad").await;
+    assert_eq!(invalid.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let start = invalid
+        .body
+        .find("id=\"public_target_url\"")
+        .expect("destination input");
+    let end = invalid.body[start..].find('>').expect("tag end") + start;
+    assert!(invalid.body[start..end].contains("autofocus"));
+
+    // 非驗證類的失敗是轉址（此時 `LinkForm` 沒有錯誤可聚焦）：以片段跳到區塊。
+    set(&app, "public_create_access", "admin").await;
+    let denied = submit(&app, "target_url=https%3A%2F%2Fexample.com").await;
+    assert_eq!(denied.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        denied.header("location").as_deref(),
+        Some("/?err=denied#shorten")
+    );
+}
+
 #[tokio::test]
 async fn the_form_follows_the_access_level() {
     let app = TestApp::spawn().await;
@@ -165,7 +198,7 @@ async fn a_visitor_cannot_create_when_only_users_may() {
     assert_eq!(response.status, StatusCode::SEE_OTHER);
     assert_eq!(
         response.header("location").as_deref(),
-        Some("/?err=denied"),
+        Some("/?err=denied#shorten"),
         "the visitor is told the form is closed"
     );
     assert_eq!(guest_links(&app).await, 0);
@@ -195,7 +228,10 @@ async fn admin_only_access_refuses_a_signed_in_member() {
         ))
         .await;
     assert_eq!(response.status, StatusCode::SEE_OTHER);
-    assert_eq!(response.header("location").as_deref(), Some("/?err=denied"));
+    assert_eq!(
+        response.header("location").as_deref(),
+        Some("/?err=denied#shorten")
+    );
 
     let api = app
         .post_json_as(
@@ -233,7 +269,10 @@ async fn disabled_fields_are_refused_server_side() {
 
     let response = submit(&app, "target_url=https%3A%2F%2Fexample.com%2Fx&slug=promo").await;
     assert_eq!(response.status, StatusCode::SEE_OTHER);
-    assert_eq!(response.header("location").as_deref(), Some("/?err=denied"));
+    assert_eq!(
+        response.header("location").as_deref(),
+        Some("/?err=denied#shorten")
+    );
     assert_eq!(guest_links(&app).await, 0);
 
     // The API refuses it the same way, so hiding the input is not the defence.
@@ -297,7 +336,7 @@ async fn the_per_address_budget_is_enforced() {
     let second = submit(&app, "target_url=https%3A%2F%2Fexample.com%2Ftwo").await;
     assert_eq!(
         second.header("location").as_deref(),
-        Some("/?err=rate_limited"),
+        Some("/?err=rate_limited#shorten"),
         "the second creation from one address is refused"
     );
     assert_eq!(guest_links(&app).await, 1);
@@ -344,7 +383,7 @@ async fn the_shared_visitor_budget_is_enforced() {
     let second = submit(&app, "target_url=https%3A%2F%2Fexample.com%2Ftwo").await;
     assert_eq!(
         second.header("location").as_deref(),
-        Some("/?err=rate_limited")
+        Some("/?err=rate_limited#shorten")
     );
 
     // The API draws from the same shared budget.
@@ -450,7 +489,7 @@ async fn bot_protection_guards_the_public_form() {
     let response = submit(&app, "target_url=https%3A%2F%2Fexample.com%2Fbot").await;
     assert_eq!(
         response.header("location").as_deref(),
-        Some("/?err=captcha"),
+        Some("/?err=captcha#shorten"),
         "a missing token is refused"
     );
     assert_eq!(guest_links(&app).await, 0);
@@ -613,7 +652,7 @@ async fn a_rejected_bot_check_does_not_consume_the_shared_budget() {
         let response = submit(&app, "target_url=https%3A%2F%2Fexample.com%2Fbot").await;
         assert_eq!(
             response.header("location").as_deref(),
-            Some("/?err=captcha"),
+            Some("/?err=captcha#shorten"),
             "attempt {attempt} must fail the bot check, not the budget"
         );
     }
@@ -637,7 +676,7 @@ async fn the_guest_budget_is_its_own_setting() {
     let third = submit(&app, "target_url=https%3A%2F%2Fexample.com%2Fguest-2").await;
     assert_eq!(
         third.header("location").as_deref(),
-        Some("/?err=quota"),
+        Some("/?err=quota#shorten"),
         "the visitor budget, not the per-user quota, is what fills up"
     );
 

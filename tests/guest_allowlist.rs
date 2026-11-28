@@ -47,7 +47,7 @@ async fn defaults_restrict_both_anonymous_endpoints_and_explain_recovery() {
         .await;
     assert_eq!(
         form.header("location").as_deref(),
-        Some("/?err=guest_allowlist")
+        Some("/?err=guest_allowlist#shorten")
     );
     let page = app.get("/?err=guest_allowlist").await;
     assert!(page
@@ -333,7 +333,7 @@ async fn wildcard_edits_roundtrip_through_admin_api_and_form_and_enforce_subdoma
         .await;
     assert_eq!(
         form.header("location").as_deref(),
-        Some("/?err=guest_allowlist")
+        Some("/?err=guest_allowlist#shorten")
     );
 }
 
