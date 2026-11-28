@@ -18,7 +18,7 @@
     --surface-2: #ece6d8;
     --raise: #fffdf7;
     --ink: #0c0c0c;
-    --muted: #6f6a60;
+    --muted: #6a665c;
     --line: #cdc6b6;
 
     --acid: #d8ff3e;
@@ -1596,7 +1596,7 @@ table.table .mono {
 .stat-blue .stat-note,
 .stat-blue .stat-index {
     color: var(--on-blue);
-    opacity: .78;
+    opacity: .88;
 }
 
 .stat-dark {
