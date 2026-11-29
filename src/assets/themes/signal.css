@@ -1197,6 +1197,15 @@ details.advanced[open] > summary::after {
     padding: 0;
 }
 
+/* flush 面板只讓表格貼邊；標題列與篩選列仍保留一般面板的內縮 */
+.panel-flush > .table-toolbar {
+    padding: 1rem 1rem 0;
+}
+
+.panel-flush > .filter-wrap {
+    padding: 0 1rem 1rem;
+}
+
 .page-head {
     display: flex;
     flex-wrap: wrap;

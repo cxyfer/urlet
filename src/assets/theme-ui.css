@@ -678,6 +678,8 @@ footer.colophon .theme-menu {
 :where(.drawer) { display: grid; gap: .55rem; }
 :where(.filters, .filters-users, .filters-invite) { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
 :where(.filters .field, .filters-users .field, .filters-invite .field) { min-width: 9rem; flex: 1 1 9rem; }
+:where(.filters, .filters-users, .filters-invite) > :where(.input, .select) { flex: 1 1 9rem; min-width: 0; }
+:where(.filters, .filters-users, .filters-invite) > :where(.input[type="search"]) { flex: 2 1 14rem; }
 :where(.copy-row, .slug-bar) { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 :where(.slug-value) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
 :where(.chart-panel) { padding: .4rem 0; }
