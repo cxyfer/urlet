@@ -76,6 +76,11 @@ fn created_slug(response: &common::TestResponse) -> String {
         location.starts_with("/?shortened="),
         "unexpected redirect: {location}"
     );
+    assert!(
+        location.ends_with("#shorten"),
+        "the result section is scrolled into view: {location}"
+    );
+    // fragment 在 `domain` 之後，以 `&` 切開取 slug 不受影響。
     location
         .trim_start_matches("/?shortened=")
         .split('&')

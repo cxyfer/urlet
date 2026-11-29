@@ -276,8 +276,10 @@ pub async fn create_form(
             let domain = state.domain_hostname(url.domain_id);
             // The landing page reads the link back from the database and prints
             // its short URL; nothing is taken from the query string verbatim.
+            // `#shorten` 讓結果列在載入時就捲進畫面（手機上它常在摺疊線下方）；
+            // fragment 不會送到伺服器，不影響 `shortened`／`domain` 的解析。
             let target = format!(
-                "/?shortened={}&domain={}",
+                "/?shortened={}&domain={}#shorten",
                 encode(&url.slug),
                 encode(&domain)
             );

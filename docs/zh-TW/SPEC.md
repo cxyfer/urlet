@@ -397,7 +397,7 @@ v1.9 欄是在 GitHub Codespace 中於 PostgreSQL 分支量測，映像以 repo 
 
 | ID | 需求 | 說明 |
 |----|------|------|
-| FR-PUB-1 | 表單 | 只要訪客被允許建立連結，canonical 導覽首頁就會帶上縮網址表單；額外（僅轉址）網域永遠不會，且該處的 `POST /` 回 `404`。表單是一般的 HTML `POST /`，套用 CSRF 同源規則；送出成功後轉往 `/?shortened=<slug>&domain=<hostname>`。第一眼維持精簡——目標網址、選填的自訂 slug 與送出按鈕——密碼、到期、點擊上限與轉址設定收在與登入表單相同的「詳細設定」折疊區塊中；若開放標題與標籤，則與 slug 並列 |
+| FR-PUB-1 | 表單 | 只要訪客被允許建立連結，canonical 導覽首頁就會帶上縮網址表單；額外（僅轉址）網域永遠不會，且該處的 `POST /` 回 `404`。表單是一般的 HTML `POST /`，套用 CSRF 同源規則；送出成功後轉往 `/?shortened=<slug>&domain=<hostname>#shorten`。第一眼維持精簡——目標網址、選填的自訂 slug 與送出按鈕——密碼、到期、點擊上限與轉址設定收在與登入表單相同的「詳細設定」折疊區塊中；若開放標題與標籤，則與 slug 並列 |
 | FR-PUB-2 | 結果 | 導覽首頁會以資料庫解析 `?shortened=`，並渲染短網址與複製按鈕。查詢字串的內容不會被逐字印出，目的地也永不顯示：同一個頁面不得洩漏他人受密碼保護連結的目標 |
 | FR-PUB-3 | 存取層級 | `public_create_access` 為 `guest`（任何人，包含沒有帳號的訪客）、`user`（已登入帳號，預設值與既有行為）或 `admin`。層級為累加關係。此設定把關**每一條**建立路徑——導覽首頁表單、`POST /app/urls` 與 `POST /api/v1/urls`——因此限制為管理員的站台會在各地對成員回 `403`；儀表板則改以提示取代表單 |
 | FR-PUB-4 | 訪客所有權 | 匿名訪客建立的連結由保留的訪客帳號擁有（`users.is_system = 1`），因為 `urls.user_id` 是必填外鍵。該帳號由 migration 建立、沒有群組（因此由公開開關而非群組決定訪客能做什麼）、無法登入（`status = suspended`、無法解析的密碼雜湊），也不能編輯或刪除；它不會出現在使用者列表與任何使用者計數中，管理員的網址列表則把它的連結標為 `Guest` |
@@ -753,7 +753,7 @@ SQLite 的 `NOCASE` 只折疊 ASCII 字母，`nocase` 則會折疊所有文字�
 | 方法 | 路徑 | 說明 |
 |------|------|------|
 | GET | `/` | 導覽首頁（HTML）；當訪客可以建立連結時，另含公開短網址工具 |
-| POST | `/` | 公開短網址工具表單（HTML）。成功時 303 → `/?shortened=<slug>&domain=<hostname>`；失敗時 303 → `/?err=<code>`，為 `denied`（低於存取層級，或填了被停用的欄位）、`rate_limited`、`captcha`、`quota`、`conflict`、`slug`、`target`、`expiry`、`tags`、`password_rules`、`domain`、`mode_denied` 或 `invalid` 之一。僅限 canonical 主機 |
+| POST | `/` | 公開短網址工具表單（HTML）。成功時 303 → `/?shortened=<slug>&domain=<hostname>#shorten`；失敗時 303 → `/?err=<code>#shorten`，為 `denied`（低於存取層級，或填了被停用的欄位）、`rate_limited`、`captcha`、`quota`、`conflict`、`slug`、`target`、`expiry`、`tags`、`password_rules`、`domain`、`mode_denied` 或 `invalid` 之一。僅限 canonical 主機 |
 | POST | `/api/v1/public/urls` | 公開短網址工具（JSON）：`{target_url, domain?, slug?, title?, tags?, password?, expires_at?, max_clicks?, redirect_mode?, splash_delay_seconds?, splash_title?, splash_message?, captcha_token?}` → `201 {domain, slug, short_url, target_url, created_at}`。低於存取層級或填了被停用的欄位回 `403`，防機器人驗證失敗回 `400`，額度用盡回 `429` |
 | GET | `/health` | `{status, version, database, uptime_seconds}` |
 | GET | `/app/lang/{code}` | 設定 `urlet_lang` cookie 並 302 至同站 `next`，否則同站 `Referer`，否則已登入帳號為 `/app`、訪客為 `/` |

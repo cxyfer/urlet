@@ -95,7 +95,8 @@ async fn defaults_restrict_both_anonymous_endpoints_and_explain_recovery() {
             Some("http://localhost:8080"),
         ))
         .await;
-    assert!(form.header("location").unwrap().starts_with("/?shortened="));
+    let location = form.header("location").unwrap();
+    assert!(location.starts_with("/?shortened=") && location.ends_with("#shorten"));
 }
 
 #[tokio::test]
@@ -322,7 +323,8 @@ async fn wildcard_edits_roundtrip_through_admin_api_and_form_and_enforce_subdoma
             Some("http://localhost:8080"),
         ))
         .await;
-    assert!(form.header("location").unwrap().starts_with("/?shortened="));
+    let location = form.header("location").unwrap();
+    assert!(location.starts_with("/?shortened=") && location.ends_with("#shorten"));
     let form = app
         .send(post_form(
             "/",
