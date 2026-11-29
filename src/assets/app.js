@@ -38,31 +38,38 @@
         });
     }
 
-    /* 螢幕閱讀器看不到按鈕文字的短暫替換，因此另建一個只在需要時才產生的
-       視覺隱藏 live region 來播報結果；樣式以行內方式設定，免去各主題 CSS。 */
-    var liveRegion = null;
-    var liveTimer = null;
+    /* 螢幕閱讀器看不到按鈕文字的短暫替換，因此另建只在需要時才產生的視覺隱藏
+       live region 來播報結果；樣式以行內方式設定，免去各主題 CSS。每個播報器各有
+       自己的 region 與計時器，彼此不會清掉對方的訊息。 */
+    function createAnnouncer() {
+        var region = null;
+        var timer = null;
 
-    function announce(message, delay) {
-        if (!liveRegion) {
-            liveRegion = document.createElement("div");
-            liveRegion.setAttribute("role", "status");
-            liveRegion.setAttribute("aria-live", "polite");
-            liveRegion.setAttribute("aria-atomic", "true");
-            liveRegion.style.cssText = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;" +
-                "overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;";
-            document.body.appendChild(liveRegion);
-        }
-        /* 剛插入 DOM 的 live region 常不會播報，所以稍後再寫入文字。 */
-        window.clearTimeout(liveTimer);
-        liveRegion.textContent = "";
-        liveTimer = window.setTimeout(function () {
-            liveRegion.textContent = message;
-            /* 較長的訊息要留更久才清空，免得朗讀到一半被截斷。 */
-            liveTimer = window.setTimeout(function () { liveRegion.textContent = ""; },
-                Math.max(1400, message.length * 80));
-        }, delay || 100);
+        return function (message, delay) {
+            if (!region) {
+                region = document.createElement("div");
+                region.setAttribute("role", "status");
+                region.setAttribute("aria-live", "polite");
+                region.setAttribute("aria-atomic", "true");
+                region.style.cssText = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;" +
+                    "overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;";
+                document.body.appendChild(region);
+            }
+            /* 剛插入 DOM 的 live region 常不會播報，所以稍後再寫入文字。 */
+            window.clearTimeout(timer);
+            region.textContent = "";
+            timer = window.setTimeout(function () {
+                region.textContent = message;
+                /* 較長的訊息要留更久才清空，免得朗讀到一半被截斷。 */
+                timer = window.setTimeout(function () { region.textContent = ""; },
+                    Math.max(1400, message.length * 80));
+            }, delay || 100);
+        };
     }
+
+    var announce = createAnnouncer();
+    /* 載入時的播報可能含一次性提醒，與複製結果分開，免得一按複製就被蓋掉。 */
+    var announceOnLoad = createAnnouncer();
 
     function flash(button, message) {
         var original = button.getAttribute("data-label") || button.textContent;
@@ -775,7 +782,7 @@
             var text = (copy.textContent || "").replace(/\s+/g, " ").trim();
             if (text) { texts.push(text); }
         });
-        if (texts.length) { announce(texts.join(" "), 500); }
+        if (texts.length) { announceOnLoad(texts.join(" "), 500); }
     })();
 
     /* Dismiss alerts after a while so success banners do not pile up. */
