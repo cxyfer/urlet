@@ -23,7 +23,7 @@ use crate::middleware::domain::HostContext;
 use crate::routes::pages::home::{render_landing, HomeQuery};
 use crate::routes::pages::link_form::{LinkForm, RetainedFields};
 use crate::routes::pages::urls::{error_code, number_field, split_tags};
-use crate::routes::pages::{captcha_rejected, encode, flash_from_query, redirect_err};
+use crate::routes::pages::{captcha_rejected, encode, flash_from_query, with_param};
 use crate::routes::verify_captcha;
 use crate::services::public_urls::{self, PublicInput};
 use crate::state::AppState;
@@ -168,6 +168,11 @@ pub struct PublicCreatedDto {
     pub created_at: String,
 }
 
+/// 回到首頁並帶上錯誤碼；加上 `#shorten`，讓訊息所在的區塊（可能在摺疊線下方）一載入就捲進畫面。
+fn redirect_shorten_err(code: &str) -> axum::response::Redirect {
+    axum::response::Redirect::to(&format!("{}#shorten", with_param("/", "err", code)))
+}
+
 /// `POST /` — the shortener form on the landing page.
 pub async fn create_form(
     State(state): State<AppState>,
@@ -182,7 +187,7 @@ pub async fn create_form(
         return Err(AppError::NotFound);
     }
     let Ok(Form(mut payload)) = form else {
-        return Ok(redirect_err("/", "invalid").into_response());
+        return Ok(redirect_shorten_err("invalid").into_response());
     };
     // The provider tokens are taken before the payload is consumed: the checks
     // that must run first (access level, fields, budgets) and the bot protection
@@ -225,7 +230,7 @@ pub async fn create_form(
                 code,
                 "denied" | "rate_limited" | "guest_allowlist" | "quota" | "captcha"
             ) {
-                return Ok(redirect_err("/", code).into_response());
+                return Ok(redirect_shorten_err(code).into_response());
             }
             return render_landing(
                 &state,
@@ -254,7 +259,7 @@ pub async fn create_form(
             )
             .await
             {
-                return Ok(redirect_err("/", "captcha").into_response());
+                return Ok(redirect_shorten_err("captcha").into_response());
             }
         }
     }
@@ -263,7 +268,7 @@ pub async fn create_form(
     // bot protection cannot drain it for everybody else.
     let authorized = match public_urls::admit(&state, current.as_ref(), authorized).await {
         Ok(authorized) => authorized,
-        Err(err) => return Ok(redirect_err("/", error_code(&err)).into_response()),
+        Err(err) => return Ok(redirect_shorten_err(error_code(&err)).into_response()),
     };
 
     match public_urls::create(&state, &client, current.as_ref(), input, authorized).await {
@@ -271,8 +276,10 @@ pub async fn create_form(
             let domain = state.domain_hostname(url.domain_id);
             // The landing page reads the link back from the database and prints
             // its short URL; nothing is taken from the query string verbatim.
+            // `#shorten` 讓結果列在載入時就捲進畫面（手機上它常在摺疊線下方）；
+            // fragment 不會送到伺服器，不影響 `shortened`／`domain` 的解析。
             let target = format!(
-                "/?shortened={}&domain={}",
+                "/?shortened={}&domain={}#shorten",
                 encode(&url.slug),
                 encode(&domain)
             );
@@ -288,7 +295,7 @@ pub async fn create_form(
                 code,
                 "denied" | "rate_limited" | "guest_allowlist" | "quota" | "captcha"
             ) {
-                return Ok(redirect_err("/", code).into_response());
+                return Ok(redirect_shorten_err(code).into_response());
             }
             render_landing(
                 &state,

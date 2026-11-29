@@ -2,7 +2,9 @@
 
    第一眼只有目標網址與幾個基本欄位，其餘設定收在兩個展開區塊：
    「詳細設定」（密碼、到期、點擊上限、轉址與中轉頁）與「SNS 預覽」。
-   儀表板、首頁公開表單與編輯懸浮窗都渲染這一份，欄位因此不會各自分歧。 #}
+   儀表板、首頁公開表單與編輯懸浮窗都渲染這一份，欄位因此不會各自分歧。
+   被拒絕的送出會整頁重繪（非轉址），頁面從頂端載入，錯誤訊息可能在可視範圍之外；
+   有錯誤時讓目標網址欄位 autofocus，瀏覽器會把它（連同正上方的訊息）捲進畫面，無 JS 也成立。 #}
 {% let p = link_form.prefix %}
 <form method="post" action="{{ link_form.action }}" class="link-form" data-link-form
       {% if link_form.multipart() %}enctype="multipart/form-data"{% endif %}>
@@ -16,7 +18,8 @@
         <div class="field span-2">
             <label class="label" for="{{ p }}target_url">{{ lang.t("dashboard.new.destination") }}</label>
             <input class="input" type="text" id="{{ p }}target_url" name="target_url" value="{{ link_form.target_url }}"
-                   placeholder="{{ lang.t("dashboard.new.destination_placeholder") }}" required>
+                   placeholder="{{ lang.t("dashboard.new.destination_placeholder") }}" required
+                   {% if !link_form.error.is_empty() %}autofocus{% endif %}>
             <span class="hint">{{ lang.t("dashboard.new.destination_hint") }}</span>
         </div>
         {% if link_form.show_domain %}

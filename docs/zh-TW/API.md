@@ -340,7 +340,7 @@ curl "$BASE/api/v1/urls/42/preview/image" \
 
 公開短網址工具表單（`application/x-www-form-urlencoded`），僅限 canonical 主機。它接受 `target_url`（必填），以及管理員已啟用的選填欄位：`slug`、`title`、`tags`（逗號分隔）、`password`、`expires_at`、`max_clicks`、`redirect_mode`、`splash_delay_seconds`、`splash_title`、`splash_message`、`domain`，以及供應商的權杖欄位（`cf-turnstile-response` 或 `g-recaptcha-response`）。
 
-送出成功為 `303` 轉往 `/?shortened=<slug>&domain=<hostname>`。失敗則為 `303` 轉往 `/?err=<code>`，其中 `<code>` 為 `denied`（低於存取層級，或填了被停用的欄位）、`guest_allowlist`（匿名目標未命中白名單）、`rate_limited`、`captcha`、`quota`（訪客帳號的 `public_max_urls` 額度已滿）、`conflict`、`slug`、`target`、`expiry`、`tags`、`password_rules`、`domain`、`mode_denied` 或 `invalid`。非數值的 `max_clicks` 或 `splash_delay_seconds` 會回報為 `invalid`，而不是默默丟棄。
+送出成功為 `303` 轉往 `/?shortened=<slug>&domain=<hostname>#shorten`。失敗則為 `303` 轉往 `/?err=<code>#shorten`，其中 `<code>` 為 `denied`（低於存取層級，或填了被停用的欄位）、`guest_allowlist`（匿名目標未命中白名單）、`rate_limited`、`captcha`、`quota`（訪客帳號的 `public_max_urls` 額度已滿）、`conflict`、`slug`、`target`、`expiry`、`tags`、`password_rules`、`domain`、`mode_denied` 或 `invalid`。非數值的 `max_clicks` 或 `splash_delay_seconds` 會回報為 `invalid`，而不是默默丟棄。`#shorten` 片段讓瀏覽器載入時捲到短網址工具區塊，結果或訊息因此在畫面內；它不會送到伺服器。
 
 表單套用 CSRF 同源規則，一般安全標頭維持不變。
 
