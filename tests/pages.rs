@@ -278,6 +278,55 @@ async fn wrong_credentials_render_an_error() {
 }
 
 #[tokio::test]
+async fn failed_login_banner_is_an_alert_in_every_design() {
+    let app = TestApp::spawn().await;
+    app.register("user@example.com", "supersecret").await;
+
+    for theme in urlet::services::theme::ALL {
+        let cookie = format!("urlet_theme={}", theme.key());
+        let response = app
+            .send(post_form(
+                "/app/login",
+                "email=user@example.com&password=wrong",
+                Some(&cookie),
+                Some("http://localhost:8080"),
+            ))
+            .await;
+        assert_eq!(response.status, StatusCode::OK, "{}", theme.key());
+        assert!(
+            response.body.contains("Invalid email or password"),
+            "{}",
+            theme.key()
+        );
+        assert!(
+            response
+                .body
+                .contains("class=\"alert alert-error\" role=\"alert\""),
+            "{} 的登入錯誤橫幅缺少 role=\"alert\"",
+            theme.key()
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_design_loads_the_script_that_announces_status_banners() {
+    // 成功橫幅要靠 app.js 在載入後播報，每個設計的頁面都得載入它。
+    let app = TestApp::spawn().await;
+    for theme in urlet::services::theme::ALL {
+        let cookie = format!("urlet_theme={}", theme.key());
+        for path in ["/", "/app/login"] {
+            let response = app.get_as(path, &cookie).await;
+            assert_eq!(response.status, StatusCode::OK, "{} {path}", theme.key());
+            assert!(
+                response.body.contains("/assets/app.js"),
+                "{} 的 {path} 沒有載入 app.js",
+                theme.key()
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn registration_form_creates_and_signs_in() {
     let app = TestApp::spawn().await;
     let response = app
@@ -571,6 +620,13 @@ async fn account_page_lists_sessions_and_issues_tokens() {
     assert_eq!(created.status, StatusCode::OK);
     assert!(created.body.contains("Copy this token now"));
     assert!(created.body.contains("ur_"));
+    // status role 只包住建立訊息：整個提示框若是 live region，按下複製時會連同權杖重唸一次。
+    assert!(created
+        .body
+        .contains(r#"<span role="status" data-announce><strong>"#));
+    assert!(!created
+        .body
+        .contains(r#"class="alert alert-info" role="status""#));
 
     // The plain token only exists in that response; the list shows a prefix.
     let page = app.get_as("/app/account", &cookie).await;
