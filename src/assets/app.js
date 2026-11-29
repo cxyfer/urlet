@@ -761,13 +761,14 @@
 
     initServerClock();
 
-    /* 伺服器端渲染的成功橫幅在載入時就帶著文字，部分螢幕閱讀器不會播報
-       role="status" 的初始內容，而橫幅四秒後就會被移除。因此載入後再經由已註冊的
-       live region 播報一次。錯誤橫幅是 role="alert"，初始內容本來就會播報，不重複處理；
-       info／warn 屬常駐說明而非操作結果，也不播報。 */
-    (function announceSuccessBanners() {
+    /* 伺服器端渲染的操作結果在載入時就帶著文字，部分螢幕閱讀器不會播報
+       role="status" 的初始內容（成功橫幅四秒後還會被移除），因此載入後再經由已註冊的
+       live region 播報一次。對象是成功橫幅，以及標了 data-announce 的一次性訊息（新權杖、
+       新邀請碼）。錯誤橫幅是 role="alert"，初始內容本來就會播報，不重複處理；
+       其他 info／warn 屬常駐說明而非操作結果，也不播報。 */
+    (function announceResults() {
         var texts = [];
-        document.querySelectorAll('.alert-ok[role="status"]').forEach(function (node) {
+        document.querySelectorAll('.alert-ok[role="status"], [data-announce]').forEach(function (node) {
             /* 複本去掉 aria-hidden 的裝飾符號（如 Swiss 的 + 號），只播報實際訊息。 */
             var copy = node.cloneNode(true);
             copy.querySelectorAll('[aria-hidden="true"]').forEach(function (hidden) { hidden.remove(); });
