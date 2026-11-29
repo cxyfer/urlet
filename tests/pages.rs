@@ -309,6 +309,24 @@ async fn failed_login_banner_is_an_alert_in_every_design() {
 }
 
 #[tokio::test]
+async fn every_design_loads_the_script_that_announces_status_banners() {
+    // 成功橫幅要靠 app.js 在載入後播報，每個設計的頁面都得載入它。
+    let app = TestApp::spawn().await;
+    for theme in urlet::services::theme::ALL {
+        let cookie = format!("urlet_theme={}", theme.key());
+        for path in ["/", "/app/login"] {
+            let response = app.get_as(path, &cookie).await;
+            assert_eq!(response.status, StatusCode::OK, "{} {path}", theme.key());
+            assert!(
+                response.body.contains("/assets/app.js"),
+                "{} 的 {path} 沒有載入 app.js",
+                theme.key()
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn registration_form_creates_and_signs_in() {
     let app = TestApp::spawn().await;
     let response = app

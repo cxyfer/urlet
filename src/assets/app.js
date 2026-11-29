@@ -43,7 +43,7 @@
     var liveRegion = null;
     var liveTimer = null;
 
-    function announce(message) {
+    function announce(message, delay) {
         if (!liveRegion) {
             liveRegion = document.createElement("div");
             liveRegion.setAttribute("role", "status");
@@ -58,8 +58,10 @@
         liveRegion.textContent = "";
         liveTimer = window.setTimeout(function () {
             liveRegion.textContent = message;
-            liveTimer = window.setTimeout(function () { liveRegion.textContent = ""; }, 1400);
-        }, 100);
+            /* 較長的訊息要留更久才清空，免得朗讀到一半被截斷。 */
+            liveTimer = window.setTimeout(function () { liveRegion.textContent = ""; },
+                Math.max(1400, message.length * 80));
+        }, delay || 100);
     }
 
     function flash(button, message) {
@@ -758,6 +760,22 @@
     }
 
     initServerClock();
+
+    /* 伺服器端渲染的成功橫幅在載入時就帶著文字，部分螢幕閱讀器不會播報
+       role="status" 的初始內容，而橫幅四秒後就會被移除。因此載入後再經由已註冊的
+       live region 播報一次。錯誤橫幅是 role="alert"，初始內容本來就會播報，不重複處理；
+       info／warn 屬常駐說明而非操作結果，也不播報。 */
+    (function announceSuccessBanners() {
+        var texts = [];
+        document.querySelectorAll('.alert-ok[role="status"]').forEach(function (node) {
+            /* 複本去掉 aria-hidden 的裝飾符號（如 Swiss 的 + 號），只播報實際訊息。 */
+            var copy = node.cloneNode(true);
+            copy.querySelectorAll('[aria-hidden="true"]').forEach(function (hidden) { hidden.remove(); });
+            var text = (copy.textContent || "").replace(/\s+/g, " ").trim();
+            if (text) { texts.push(text); }
+        });
+        if (texts.length) { announce(texts.join(" "), 500); }
+    })();
 
     /* Dismiss alerts after a while so success banners do not pile up. */
     window.setTimeout(function () {
