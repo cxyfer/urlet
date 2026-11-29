@@ -1712,6 +1712,9 @@ svg.chart rect:hover { opacity: 1; }
 
 .table-toolbar h2 { margin: 0; }
 
+/* flush 面板仍保有一般面板的內距，工具列不再疊加左右內縮 */
+.panel-flush > .table-toolbar { padding-inline: 0; }
+
 .short-link {
     display: flex;
     flex-direction: column;

@@ -1675,6 +1675,16 @@ table.table td:last-child {
     --tone: var(--vermilion);
 }
 
+/* flush 面板只讓表格貼邊；標題列與篩選列仍保留一般面板的左右內縮 */
+.panel-flush > .table-toolbar,
+.panel-flush > .filter-wrap {
+    padding-inline: 1rem;
+}
+
+.panel-flush > .filter-wrap {
+    padding-bottom: .85rem;
+}
+
 .panel--referrers {
     --tone: var(--vermilion);
 }
