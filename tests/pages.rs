@@ -585,6 +585,11 @@ async fn account_page_lists_sessions_and_issues_tokens() {
     assert_eq!(created.status, StatusCode::OK);
     assert!(created.body.contains("Copy this token now"));
     assert!(created.body.contains("ur_"));
+    // status role 只包住建立訊息：整個提示框若是 live region，按下複製時會連同權杖重唸一次。
+    assert!(created.body.contains(r#"<span role="status"><strong>"#));
+    assert!(!created
+        .body
+        .contains(r#"class="alert alert-info" role="status""#));
 
     // The plain token only exists in that response; the list shows a prefix.
     let page = app.get_as("/app/account", &cookie).await;

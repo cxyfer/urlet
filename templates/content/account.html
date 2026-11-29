@@ -102,9 +102,9 @@
 
     {% match new_token %}
     {% when Some with (token) %}
-    <div class="alert alert-info" role="status">
+    <div class="alert alert-info">
         <div>
-            <strong>{{ lang.t("account.tokens.copy_now") }}</strong> {{ lang.t("account.tokens.copy_once") }}
+            <span role="status"><strong>{{ lang.t("account.tokens.copy_now") }}</strong> {{ lang.t("account.tokens.copy_once") }}</span>
             <div class="copy-row mt">
                 <input class="input" id="new-token" type="text" value="{{ token }}" readonly>
                 <button class="btn btn-sage" type="button" data-copy="#new-token">{{ lang.t("common.copy") }}</button>

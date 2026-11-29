@@ -19,9 +19,9 @@
 
 {% match new_code %}
 {% when Some with (code) %}
-<div class="alert alert-info" role="status">
+<div class="alert alert-info">
     <div>
-        <strong>{{ lang.t("admin.invites.copy_now") }}</strong> {{ lang.t("admin.invites.copy_once") }}
+        <span role="status"><strong>{{ lang.t("admin.invites.copy_now") }}</strong> {{ lang.t("admin.invites.copy_once") }}</span>
         <div class="copy-row mt">
             <input class="input" id="new-invite" type="text" value="{{ code }}" readonly>
             <button class="btn btn-sage" type="button" data-copy="#new-invite">{{ lang.t("common.copy") }}</button>
