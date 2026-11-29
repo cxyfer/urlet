@@ -475,6 +475,8 @@ footer.site {
     padding: 0;
     overflow: hidden;
 }
+/* flush 面板中接在表格後的說明文字，與儲存格文字左右對齊 */
+.panel-flush > .hint { padding: .6rem .9rem .7rem; }
 .panel-lift { transition: box-shadow .24s ease, transform .24s ease; }
 .panel-lift:hover {
     transform: translateY(-2px);
@@ -2672,6 +2674,7 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     .filters-invite .field:nth-child(3) { grid-column: auto; }
     .pagination > .muted { width: 100%; text-align: center; margin: 0 0 .2rem; }
     table.table th, table.table td { padding: .6rem .7rem; }
+    .panel-flush > .hint { padding-inline: .7rem; }
     footer.site { padding: 1.2rem 1rem 2rem; }
 }
 
