@@ -62,7 +62,7 @@
     <div class="pagination">
         <span class="pagination-note">{{ pagination_note }}</span>
         {% for link in links %}
-        {% if link.current %}<span class="current">{{ link.label }}</span>
+        {% if link.current %}<span class="current" aria-current="page">{{ link.label }}</span>
         {% else %}<a href="{{ link.url }}">{{ link.label }}</a>{% endif %}
         {% endfor %}
     </div>

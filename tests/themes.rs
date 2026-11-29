@@ -432,7 +432,9 @@ async fn the_theme_picker_is_hidden_without_permission() {
     assert!(page.body.contains("data-theme-switcher"));
     assert!(page.body.contains("href=\"/app/theme/paper\""));
     assert_eq!(
-        page.body.matches("aria-current=\"true\"").count(),
+        page.body
+            .matches("class=\"theme-option active\" aria-current=\"true\"")
+            .count(),
         1,
         "the picker must mark exactly one current entry"
     );
@@ -2341,5 +2343,50 @@ async fn every_design_names_each_filter_control() {
                 }
             }
         }
+    }
+}
+
+/// 回傳頁面中所有帶 `aria-current="page"` 的標籤其 `href`（沒有 href 的以空字串代替）。
+fn current_page_hrefs(body: &str) -> Vec<String> {
+    body.match_indices("aria-current=\"page\"")
+        .map(|(at, _)| {
+            let start = body[..at].rfind('<').expect("tag start");
+            let end = at + body[at..].find('>').expect("tag end");
+            let tag = &body[start..end];
+            tag.split_once("href=\"")
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .map(|(href, _)| href.to_string())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn every_design_marks_the_current_page_for_screen_readers() {
+    let app = TestApp::spawn().await;
+    let cookie = admin(&app).await;
+
+    for key in ["verdant", "aurora", "paper", "signal", "gilded", "swiss"] {
+        let cookies = format!("{cookie}; urlet_theme={key}");
+
+        // 主導覽只能有一個目前頁面，且指向 /app。
+        let page = app.get_as("/app", &cookies).await;
+        assert_eq!(page.status, StatusCode::OK, "{key}");
+        assert_eq!(
+            current_page_hrefs(&page.body),
+            vec!["/app".to_string()],
+            "{key}: /app must mark exactly the Links nav item"
+        );
+
+        // 管理頁同時標出主導覽的 Admin 與目前的分頁。
+        let page = app.get_as("/app/admin/users", &cookies).await;
+        assert_eq!(page.status, StatusCode::OK, "{key}");
+        let mut hrefs = current_page_hrefs(&page.body);
+        hrefs.sort();
+        assert_eq!(
+            hrefs,
+            vec!["/app/admin".to_string(), "/app/admin/users".to_string()],
+            "{key}: the admin nav item and the Users tab must be marked"
+        );
     }
 }

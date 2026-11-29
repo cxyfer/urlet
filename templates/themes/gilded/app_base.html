@@ -9,11 +9,11 @@
     <div class="topbar-inner">
         <a class="brand" href="/app">{{ chrome.site_name }}<span>.</span></a>
         <nav class="nav nav-main">
-            <a href="/app" {% if chrome.active == "dashboard" %}class="active"{% endif %}>{{ lang.t("nav.links") }}</a>
-            <a href="/app/account" {% if chrome.active == "account" %}class="active"{% endif %}>{{ lang.t("nav.account") }}</a>
-            <a href="/app/invites" {% if chrome.active == "invites" %}class="active"{% endif %}>{{ lang.t("nav.invites") }}</a>
+            <a href="/app" {% if chrome.active == "dashboard" %}class="active" aria-current="page"{% endif %}>{{ lang.t("nav.links") }}</a>
+            <a href="/app/account" {% if chrome.active == "account" %}class="active" aria-current="page"{% endif %}>{{ lang.t("nav.account") }}</a>
+            <a href="/app/invites" {% if chrome.active == "invites" %}class="active" aria-current="page"{% endif %}>{{ lang.t("nav.invites") }}</a>
             {% if chrome.is_admin %}
-            <a href="/app/admin" {% if chrome.active == "admin" %}class="active"{% endif %}>{{ lang.t("nav.admin") }}</a>
+            <a href="/app/admin" {% if chrome.active == "admin" %}class="active" aria-current="page"{% endif %}>{{ lang.t("nav.admin") }}</a>
             {% endif %}
         </nav>
         <div class="nav-tools">

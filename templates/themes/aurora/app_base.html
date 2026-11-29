@@ -13,7 +13,7 @@
     </div>
 
     <nav class="side-nav">
-        <a class="nav-item{% if chrome.active == "dashboard" %} is-active{% endif %}" href="/app">
+        <a class="nav-item{% if chrome.active == "dashboard" %} is-active{% endif %}"{% if chrome.active == "dashboard" %} aria-current="page"{% endif %} href="/app">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <path d="M10.6 13.4a3.6 3.6 0 0 0 5.1 0l2.6-2.6a3.6 3.6 0 0 0-5.1-5.1l-1.2 1.2"/>
@@ -21,7 +21,7 @@
             </svg>
             <span class="nav-label">{{ lang.t("nav.links") }}</span>
         </a>
-        <a class="nav-item{% if chrome.active == "account" %} is-active{% endif %}" href="/app/account">
+        <a class="nav-item{% if chrome.active == "account" %} is-active{% endif %}"{% if chrome.active == "account" %} aria-current="page"{% endif %} href="/app/account">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="8.2" r="3.5"/>
@@ -29,7 +29,7 @@
             </svg>
             <span class="nav-label">{{ lang.t("nav.account") }}</span>
         </a>
-        <a class="nav-item{% if chrome.active == "invites" %} is-active{% endif %}" href="/app/invites">
+        <a class="nav-item{% if chrome.active == "invites" %} is-active{% endif %}"{% if chrome.active == "invites" %} aria-current="page"{% endif %} href="/app/invites">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <path d="M4 7h16v10H4z"/><path d="m4 8 8 5 8-5"/>
@@ -37,7 +37,7 @@
             <span class="nav-label">{{ lang.t("nav.invites") }}</span>
         </a>
         {% if chrome.is_admin %}
-        <a class="nav-item{% if chrome.active == "admin" %} is-active{% endif %}" href="/app/admin">
+        <a class="nav-item{% if chrome.active == "admin" %} is-active{% endif %}"{% if chrome.active == "admin" %} aria-current="page"{% endif %} href="/app/admin">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <path d="M4 8h7M16 8h4M4 16h4M13 16h7"/>

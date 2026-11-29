@@ -13,7 +13,7 @@
     </summary>
     <div class="lang-menu" role="group" aria-label="{{ lang.t("lang.switcher_label") }}">
         {% for option in lang.all() %}
-        <a href="/app/lang/{{ option.code() }}" rel="nofollow"{% if option.code() == lang.code() %} class="active"{% endif %}>{{ option.label() }}</a>
+        <a href="/app/lang/{{ option.code() }}" rel="nofollow"{% if option.code() == lang.code() %} class="active" aria-current="true"{% endif %}>{{ option.label() }}</a>
         {% endfor %}
     </div>
 </details>

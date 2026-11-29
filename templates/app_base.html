@@ -11,11 +11,11 @@
         <a class="brand" href="/app">{{ chrome.site_name }}<span>.</span></a>
         <nav class="nav">
             <span class="nav-pills">
-                <a href="/app" class="nav-link{% if chrome.active == "dashboard" %} active{% endif %}">{{ lang.t("nav.links") }}</a>
-                <a href="/app/account" class="nav-link{% if chrome.active == "account" %} active{% endif %}">{{ lang.t("nav.account") }}</a>
-                <a href="/app/invites" class="nav-link{% if chrome.active == "invites" %} active{% endif %}">{{ lang.t("nav.invites") }}</a>
+                <a href="/app" class="nav-link{% if chrome.active == "dashboard" %} active{% endif %}"{% if chrome.active == "dashboard" %} aria-current="page"{% endif %}>{{ lang.t("nav.links") }}</a>
+                <a href="/app/account" class="nav-link{% if chrome.active == "account" %} active{% endif %}"{% if chrome.active == "account" %} aria-current="page"{% endif %}>{{ lang.t("nav.account") }}</a>
+                <a href="/app/invites" class="nav-link{% if chrome.active == "invites" %} active{% endif %}"{% if chrome.active == "invites" %} aria-current="page"{% endif %}>{{ lang.t("nav.invites") }}</a>
                 {% if chrome.is_admin %}
-                <a href="/app/admin" class="nav-link{% if chrome.active == "admin" %} active{% endif %}">{{ lang.t("nav.admin") }}</a>
+                <a href="/app/admin" class="nav-link{% if chrome.active == "admin" %} active{% endif %}"{% if chrome.active == "admin" %} aria-current="page"{% endif %}>{{ lang.t("nav.admin") }}</a>
                 {% endif %}
             </span>
             <span class="nav-sep" aria-hidden="true"></span>
