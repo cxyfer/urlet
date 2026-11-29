@@ -1149,6 +1149,23 @@ table.table td:last-child {
     padding-right: 0;
 }
 
+/* 一般面板的表格貼齊欄線；flush 面板有自己的邊框，首尾欄要與其他欄同樣內縮，
+   文字才不會貼在邊框上 */
+.panel-flush table.table th:first-child,
+.panel-flush table.table td:first-child {
+    padding-left: .7rem;
+}
+
+.panel-flush table.table th:last-child,
+.panel-flush table.table td:last-child {
+    padding-right: .7rem;
+}
+
+/* 接在表格後的說明文字與儲存格文字對齊，不貼著面板邊框 */
+.panel-flush > .hint {
+    padding: .6rem .7rem .7rem;
+}
+
 /* Scroll containers clip outlines; hugging the control keeps the ring visible
    for the edge-most cells and tabs. */
 .table-wrap :focus-visible {

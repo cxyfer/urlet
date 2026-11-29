@@ -1206,6 +1206,11 @@ details.advanced[open] > summary::after {
     padding: 0 1rem 1rem;
 }
 
+/* 表格後的說明文字與儲存格文字（.7rem）對齊 */
+.panel-flush > .hint {
+    padding: .7rem .7rem 0;
+}
+
 .page-head {
     display: flex;
     flex-wrap: wrap;
