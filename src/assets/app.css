@@ -1146,12 +1146,21 @@ table.table details > summary:hover { background: var(--surface-2); }
     flex-wrap: wrap;
 }
 
+/* The switcher keeps the bar's font size so its height can follow the theme
+   picker beside it. The min-height below mirrors `.theme-trigger` in
+   theme-ui.css, term by term: .34rem of padding above and below (.68rem), a 1px
+   border either side (2px), and the taller of the .82em `.theme-current` label
+   at line-height 1.2 (.984em) and the 12px caret SVG in
+   templates/partials/theme_switcher.html (12px). The nav and the footer inherit
+   different sizes, hence the em term. Change one of those and change this too.
+   The trigger stretches to this minimum; the smaller mono type is set on the
+   trigger itself. */
 .lang-switcher {
     position: relative;
     display: inline-flex;
     flex: none;
     font-family: var(--mono);
-    font-size: .72rem;
+    min-height: calc(.68rem + 2px + max(.984em, 12px));
 }
 .lang-trigger {
     list-style: none;
@@ -1159,6 +1168,7 @@ table.table details > summary:hover { background: var(--surface-2); }
     align-items: center;
     gap: .4rem;
     padding: .22rem .5rem .22rem .7rem;
+    font-size: .72rem;
     border-radius: var(--pill);
     border: 1px solid var(--hairline);
     background: color-mix(in srgb, var(--surface-2) 55%, transparent);
