@@ -69,6 +69,27 @@
     --inner-light: inset 0 1px 0 rgba(255, 255, 255, .65);
     --inner-sage: inset 0 0 0 1px rgba(93, 122, 91, .07);
 
+    /* fluid edges：見「fluid edges」一節。四角不等的半徑讓面板像被表面張力
+       撐住的液滴；*-alt 是 hover 時晃動過去的另一個形狀。 */
+    --blob-xl: 44px 30px 48px 34px / 36px 46px 30px 42px;
+    --blob-xl-alt: 32px 46px 36px 48px / 46px 32px 44px 34px;
+    --blob-lg: 34px 22px 38px 26px / 28px 36px 22px 32px;
+    --blob-lg-alt: 24px 36px 26px 38px / 36px 24px 34px 26px;
+    --blob-md: 23px 16px 25px 18px / 19px 24px 16px 22px;
+    --blob-md-alt: 17px 24px 18px 25px / 24px 17px 23px 18px;
+    /* 彎月面光邊：左上是 sap 高光，中段淡入細線，右下帶 water 的折射色 */
+    --edge-1: color-mix(in srgb, var(--sap) 78%, transparent);
+    --edge-2: var(--hairline-strong);
+    --edge-3: var(--hairline);
+    --edge-4: color-mix(in srgb, var(--water) 80%, transparent);
+    --edge-focus-1: var(--focus);
+    --edge-focus-2: color-mix(in srgb, var(--water) 60%, var(--focus));
+    --meniscus: inset 0 1px 0 rgba(255, 255, 255, .75),
+        inset -10px -14px 26px -20px color-mix(in srgb, var(--water) 42%, transparent),
+        inset 10px 12px 24px -22px color-mix(in srgb, var(--sap) 40%, transparent);
+    --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+    --ease-fluid: cubic-bezier(.22, .8, .24, 1);
+
     /* type */
     --sans: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans",
         "PingFang TC", "Microsoft JhengHei", sans-serif;
@@ -565,7 +586,7 @@ footer.site {
     box-shadow: 0 1px 2px rgba(23, 59, 48, .16);
 }
 .btn-primary:hover {
-    background: var(--btn-hover);
+    background-color: var(--btn-hover);
     border-color: var(--btn-hover);
     color: var(--btn-ink);
 }
@@ -578,7 +599,7 @@ footer.site {
     box-shadow: 0 1px 2px rgba(23, 59, 48, .16), var(--inner-light);
 }
 .btn-sap:hover {
-    background: var(--sap-bright);
+    background-color: var(--sap-bright);
     border-color: var(--sap-bright);
     color: var(--on-sap);
 }
@@ -643,7 +664,7 @@ footer.site {
     color: #f6f4e9;
     font-weight: 600;
 }
-.seg .btn-primary:hover { background: var(--forest-soft); border-color: var(--forest-soft); color: #f6f4e9; }
+.seg .btn-primary:hover { background-color: var(--forest-soft); border-color: var(--forest-soft); color: #f6f4e9; }
 
 
 /* ------------------------------------------------------------------ fields */
@@ -2697,6 +2718,234 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     .page-title { font-size: 1.65rem; }
 }
 
+/* ------------------------------------------------------------ fluid edges */
+/* 面板不再是均勻的 1px 單色細線，而是一圈「彎月面」光邊：以遮罩挖空的
+   偽元素畫出漸層，左上帶 sap 高光、右下帶 water 折射色。偽元素不碰
+   元素本身的背景，所以半透明的 topbar 與帶光暈背景的卡片都能共用。
+   光邊顏色由 --sap／--water／--hairline 推導，上傳的自訂主題改了這些
+   token 時光邊也跟著變色。
+   光邊角度 --edge-angle 註冊成 <angle> 才能被 transition／animation 補間：
+   hover 時光沿邊滑動，正在輸入的面板光邊持續流動。所有動態都只在
+   prefers-reduced-motion: no-preference 時啟用。 */
+@property --edge-angle {
+    syntax: "<angle>";
+    inherits: true;
+    initial-value: 140deg;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+    :root {
+        /* 帶一次回彈的彈簧曲線；不支援 linear() 的瀏覽器沿用 cubic-bezier */
+        --ease-spring: linear(0, .013 .6%, .05 1.2%, .2 2.6%, .41 4.2%, .66 6.3%, .87 8.4%,
+            1.02 10.5%, 1.1 12.4%, 1.13 14.4%, 1.12 16.8%, 1.08 19.7%, 1.02 24.1%,
+            .99 28.4%, .98 32.9%, .99 39.6%, 1 49%, 1);
+    }
+}
+
+/* 不支援遮罩合成或 color-mix 的瀏覽器保留原本的 1px 細線，不會整片蓋色 */
+@supports (mask-composite: exclude) and (background: color-mix(in srgb, red 50%, transparent)) {
+    .panel,
+    .card,
+    .stat,
+    .console,
+    .dash-quota,
+    .filters,
+    .landing-feature,
+    .auth-card,
+    .status-card,
+    .topbar-inner,
+    details.advanced,
+    body .link-facts {
+        --edge-angle: 140deg;
+        position: relative;
+        border-width: 0;
+    }
+
+    .panel::before,
+    .card::before,
+    .stat::before,
+    .console::before,
+    .dash-quota::before,
+    .filters::before,
+    .landing-feature::before,
+    .auth-card::before,
+    .status-card::before,
+    .topbar-inner::before,
+    details.advanced::before,
+    body .link-facts::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        padding: 1.5px;
+        border-radius: inherit;
+        background: linear-gradient(var(--edge-angle),
+            var(--edge-1) 0%, var(--edge-2) 30%, var(--edge-3) 68%, var(--edge-4) 100%);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+        pointer-events: none;
+    }
+    /* 編輯懸浮窗把面板攤平成無框區塊，光邊跟著拿掉 */
+    .form-dialog-body .panel::before { content: none; }
+
+    /* 正在輸入的面板：光邊換成 sap→water 的焦點色 */
+    .panel:has(:is(.input, .select, .textarea):focus),
+    .card:has(:is(.input, .select, .textarea):focus),
+    details.advanced:has(:is(.input, .select, .textarea):focus) {
+        --edge-1: var(--sap);
+        --edge-4: var(--water);
+    }
+}
+
+/* .link-facts 定義在之後才載入的 theme-ui.css，需多一層 body 才蓋得過 */
+.panel,
+.card,
+.console,
+body .link-facts { border-radius: var(--blob-lg); }
+.stat,
+.dash-quota,
+.filters,
+details.advanced { border-radius: var(--blob-md); }
+/* 相鄰的統計卡交錯成另一個形狀，整排不會像同一個模子壓出來的 */
+.stat:nth-child(even) { border-radius: var(--blob-md-alt); }
+.landing-feature { border-radius: var(--blob-lg); }
+.landing-feature:nth-child(even) { border-radius: var(--blob-lg-alt); }
+.auth-card,
+.status-card { border-radius: var(--blob-xl); }
+.form-dialog-body .panel { border-radius: 0; }
+.alert { border-radius: var(--blob-md); }
+
+.panel,
+.card,
+.console,
+.dash-quota { box-shadow: var(--shadow-sm), var(--meniscus); }
+.auth-card,
+.status-card { box-shadow: var(--shadow-lg), var(--meniscus); }
+.topbar-inner { box-shadow: var(--shadow-md), var(--meniscus); }
+.form-dialog-body .panel { box-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+    /* 會回應游標的面板：圓角以彈簧曲線晃成另一個形狀，光邊順著邊緣滑過去 */
+    .stat,
+    .landing-feature,
+    .panel-lift {
+        transition: border-radius .7s var(--ease-spring), --edge-angle .9s var(--ease-fluid),
+            transform .45s var(--ease-spring), box-shadow .3s ease;
+    }
+    .stat:hover,
+    .panel-lift:hover,
+    .landing-feature:hover { --edge-angle: 320deg; }
+    .stat:hover { border-radius: var(--blob-md-alt); }
+    .stat:nth-child(even):hover { border-radius: var(--blob-md); }
+    .panel-lift:hover,
+    .landing-feature:hover { border-radius: var(--blob-lg-alt); }
+    .landing-feature:nth-child(even):hover { border-radius: var(--blob-lg); }
+
+    /* 正在輸入的那塊面板：光邊沿著邊緣持續流動，離開欄位就靜下來 */
+    @keyframes edge-flow {
+        from { --edge-angle: 140deg; }
+        to { --edge-angle: 500deg; }
+    }
+    .panel:has(:is(.input, .select, .textarea):focus),
+    .card:has(:is(.input, .select, .textarea):focus),
+    details.advanced:has(:is(.input, .select, .textarea):focus) {
+        animation: edge-flow 5.5s linear infinite;
+    }
+    /* 登入卡與狀態頁卡片：載入時光邊沿邊緣繞一圈，之後靜止 */
+    .auth-card,
+    .status-card { animation: edge-flow 2.6s var(--ease-fluid) .15s 1 both; }
+
+    /* 按鈕的彈簧回饋：按下時被輕輕擠扁 */
+    .btn {
+        transition: background-color .18s ease, border-color .18s ease, color .18s ease,
+            transform .4s var(--ease-spring), box-shadow .25s ease;
+    }
+    .btn-primary:hover,
+    .btn-sap:hover { transform: translateY(-1px); }
+    .btn:active,
+    .btn-primary:active,
+    .btn-sap:active { transform: scale(.96, .94); transition-duration: .08s; }
+
+    .input, .select, .textarea {
+        transition: border-color .18s ease, background-color .18s ease,
+            box-shadow .5s var(--ease-spring);
+    }
+}
+
+/* 分隔線改成兩端淡出的液線 */
+.page-head,
+.form-actions,
+.auth-swap,
+.settings-sub,
+footer.site {
+    border-color: transparent;
+    background-repeat: no-repeat;
+    background-image: linear-gradient(to right,
+        transparent, var(--hairline-strong) 14%, var(--hairline) 72%, transparent);
+    background-size: 100% 1px;
+}
+.page-head { background-position: bottom; }
+.form-actions,
+.auth-swap,
+.settings-sub,
+footer.site { background-position: top; }
+details.advanced[open] > summary {
+    border-bottom-color: transparent;
+    background: linear-gradient(to right,
+        transparent, var(--hairline-strong) 18%, var(--hairline) 70%, transparent)
+        bottom / 100% 1px no-repeat;
+}
+
+/* 按鈕是一滴液體：膠囊形、頂部一道彎月面反光 */
+.btn,
+.btn-sm { border-radius: var(--pill); }
+.btn-primary,
+.btn-sap {
+    background-image: linear-gradient(to bottom, rgba(255, 255, 255, .16), transparent 52%);
+    box-shadow: 0 1px 2px rgba(23, 59, 48, .16), 0 8px 18px -12px rgba(23, 59, 48, .55),
+        inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -2px 4px rgba(0, 0, 0, .12);
+}
+.nav-pills a.active,
+.seg .btn-primary {
+    background-image: linear-gradient(to bottom, rgba(255, 255, 255, .26), transparent 60%);
+    box-shadow: 0 1px 2px rgba(23, 59, 48, .18), inset 0 1px 0 rgba(255, 255, 255, .4),
+        inset 0 -2px 3px rgba(23, 59, 48, .12);
+}
+
+/* 輸入框：focus 時邊框變成 focus→water 的漸層，外圍一圈膨脹的光暈 */
+.input, .select, .textarea {
+    --field-bg: color-mix(in srgb, var(--surface) 60%, var(--surface-2));
+    border-radius: var(--r-md);
+}
+.input:focus, .textarea:focus,
+.select:focus {
+    outline: 2px solid transparent;
+    border-color: transparent;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--focus) 70%, transparent),
+        0 0 0 5px var(--focus-halo), 0 6px 18px -10px color-mix(in srgb, var(--water) 55%, transparent);
+}
+.input:focus, .textarea:focus {
+    background: linear-gradient(var(--field-bg), var(--field-bg)) padding-box,
+        linear-gradient(120deg, var(--edge-focus-1), var(--edge-focus-2)) border-box;
+}
+.select:focus {
+    background:
+        linear-gradient(45deg, transparent 50%, var(--muted) 50%)
+            calc(100% - 1.05rem) calc(50% + 1px) / 5px 5px no-repeat padding-box,
+        linear-gradient(135deg, var(--muted) 50%, transparent 50%)
+            calc(100% - .72rem) calc(50% + 1px) / 5px 5px no-repeat padding-box,
+        linear-gradient(var(--field-bg), var(--field-bg)) padding-box,
+        linear-gradient(120deg, var(--edge-focus-1), var(--edge-focus-2)) border-box;
+}
+@supports not (background: color-mix(in srgb, red 50%, transparent)) {
+    .input, .select, .textarea { --field-bg: var(--surface-2); }
+    .input:focus, .select:focus, .textarea:focus {
+        border-color: var(--focus);
+        box-shadow: 0 0 0 3px var(--focus-halo);
+    }
+}
+
 /* --------------------------------------------------------- reduced motion */
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -2764,6 +3013,7 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
         --bar-human: #c4e36a;
         --bar-bot: #4c6354;
         --chart-grid: rgba(196, 227, 106, .14);
+        --meniscus: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -16px 24px -20px rgba(140, 192, 182, .22);
     }
     :root:not([data-theme="light"]) body {
         background-image:
@@ -2775,10 +3025,10 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
         background: var(--surface-3); color: var(--sap);
     }
     :root:not([data-theme="light"]) .seg .btn-primary {
-        background: var(--sap); border-color: var(--sap); color: var(--on-sap);
+        background-color: var(--sap); border-color: var(--sap); color: var(--on-sap);
     }
     :root:not([data-theme="light"]) .seg .btn-primary:hover {
-        background: var(--sap-bright); border-color: var(--sap-bright); color: var(--on-sap);
+        background-color: var(--sap-bright); border-color: var(--sap-bright); color: var(--on-sap);
     }
     :root:not([data-theme="light"]) .badge-accent {
         color: var(--sap); background: var(--sap-soft); border-color: rgba(196, 227, 106, .3);
@@ -2901,6 +3151,7 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     --bar-human: #c4e36a;
     --bar-bot: #4c6354;
     --chart-grid: rgba(196, 227, 106, .14);
+    --meniscus: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -16px 24px -20px rgba(140, 192, 182, .22);
 }
 :root[data-theme="dark"] body {
     background-image:
@@ -2912,10 +3163,10 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     background: var(--surface-3); color: var(--sap);
 }
 :root[data-theme="dark"] .seg .btn-primary {
-    background: var(--sap); border-color: var(--sap); color: var(--on-sap);
+    background-color: var(--sap); border-color: var(--sap); color: var(--on-sap);
 }
 :root[data-theme="dark"] .seg .btn-primary:hover {
-    background: var(--sap-bright); border-color: var(--sap-bright); color: var(--on-sap);
+    background-color: var(--sap-bright); border-color: var(--sap-bright); color: var(--on-sap);
 }
 :root[data-theme="dark"] .badge-accent {
     color: var(--sap); background: var(--sap-soft); border-color: rgba(196, 227, 106, .3);
