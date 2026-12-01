@@ -70,23 +70,40 @@
     --inner-sage: inset 0 0 0 1px rgba(93, 122, 91, .07);
 
     /* fluid edges：見「fluid edges」一節。四角不等的半徑讓面板像被表面張力
-       撐住的液滴；*-alt 是 hover 時晃動過去的另一個形狀。 */
-    --blob-xl: 44px 30px 48px 34px / 36px 46px 30px 42px;
-    --blob-xl-alt: 32px 46px 36px 48px / 46px 32px 44px 34px;
-    --blob-lg: 34px 22px 38px 26px / 28px 36px 22px 32px;
-    --blob-lg-alt: 24px 36px 26px 38px / 36px 24px 34px 26px;
-    --blob-md: 23px 16px 25px 18px / 19px 24px 16px 22px;
-    --blob-md-alt: 17px 24px 18px 25px / 24px 17px 23px 18px;
+       撐住的液滴；*-alt 是 hover 時晃動過去的另一個形狀。大形狀的起伏放在
+       水平半徑，垂直半徑保持溫和，矮的面板才不會被擠成菱形。 */
+    --blob-xl: 78px 36px 86px 44px / 54px 72px 40px 64px;
+    --blob-xl-alt: 40px 82px 48px 88px / 70px 50px 64px 42px;
+    --blob-lg: 60px 24px 66px 30px / 30px 40px 26px 36px;
+    --blob-lg-alt: 28px 62px 32px 68px / 40px 30px 36px 26px;
+    --blob-md: 21px 15px 22px 16px / 17px 20px 15px 19px;
+    --blob-md-alt: 15px 21px 16px 22px / 20px 16px 19px 15px;
     /* 彎月面光邊：左上是 sap 高光，中段淡入細線，右下帶 water 的折射色 */
     --edge-1: color-mix(in srgb, var(--sap) 78%, transparent);
     --edge-2: var(--hairline-strong);
     --edge-3: var(--hairline);
     --edge-4: color-mix(in srgb, var(--water) 80%, transparent);
+    /* 光邊下緣積聚的液體顏色 */
+    --edge-pool: color-mix(in srgb, var(--water) 58%, transparent);
     --edge-focus-1: var(--focus);
     --edge-focus-2: color-mix(in srgb, var(--water) 60%, var(--focus));
-    --meniscus: inset 0 1px 0 rgba(255, 255, 255, .75),
-        inset -10px -14px 26px -20px color-mix(in srgb, var(--water) 42%, transparent),
-        inset 10px 12px 24px -22px color-mix(in srgb, var(--sap) 40%, transparent);
+    /* 表面反光：上緣一道亮線、左上 sap 的光、下緣 water 的折射色 */
+    --meniscus: inset 0 1.5px 0 rgba(255, 255, 255, .95),
+        inset 0 -14px 22px -14px color-mix(in srgb, var(--water) 34%, transparent),
+        inset 18px 20px 30px -24px color-mix(in srgb, var(--sap) 55%, transparent);
+    /* 面板表面由亮往下沉成帶 water 的液面 */
+    --sheen-hi: rgba(255, 255, 255, .9);
+    --sheen-lo: color-mix(in srgb, var(--water) 13%, transparent);
+    --surface-sheen: linear-gradient(172deg, var(--sheen-hi) 0%, transparent 34%,
+        transparent 58%, var(--sheen-lo) 100%);
+    /* 畫布上的液滴色塊 */
+    --pool-sap: color-mix(in srgb, var(--sap) 22%, transparent);
+    --pool-water: color-mix(in srgb, var(--water) 20%, transparent);
+    --pools:
+        radial-gradient(460px 300px at 88% 30%, var(--pool-water), transparent 70%),
+        radial-gradient(380px 280px at 6% 52%, var(--pool-sap), transparent 70%),
+        radial-gradient(300px 220px at 64% 64%, var(--pool-sap), transparent 72%),
+        radial-gradient(560px 360px at 26% 96%, var(--pool-water), transparent 72%);
     --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
     --ease-fluid: cubic-bezier(.22, .8, .24, 1);
 
@@ -115,6 +132,7 @@ body {
     min-height: 100vh;
     background-color: var(--canvas);
     background-image:
+        var(--pools),
         radial-gradient(1100px 620px at 8% -12%, rgba(168, 201, 74, .16), transparent 62%),
         radial-gradient(900px 520px at 98% -4%, rgba(111, 159, 150, .15), transparent 64%),
         radial-gradient(1000px 700px at 50% 110%, rgba(93, 122, 91, .07), transparent 70%);
@@ -2722,6 +2740,8 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
 /* 面板不再是均勻的 1px 單色細線，而是一圈「彎月面」光邊：以遮罩挖空的
    偽元素畫出漸層，左上帶 sap 高光、右下帶 water 折射色。偽元素不碰
    元素本身的背景，所以半透明的 topbar 與帶光暈背景的卡片都能共用。
+   光邊上薄下厚（--edge-t／--edge-x／--edge-b），像液體受重力往下積聚；
+   底部那一圈再疊一層 --edge-pool，積起來的部分帶著 water 的顏色。
    光邊顏色由 --sap／--water／--hairline 推導，上傳的自訂主題改了這些
    token 時光邊也跟著變色。
    光邊角度 --edge-angle 註冊成 <angle> 才能被 transition／animation 補間：
@@ -2757,8 +2777,25 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     details.advanced,
     body .link-facts {
         --edge-angle: 140deg;
+        --edge-t: 2px;
+        --edge-x: 3px;
+        --edge-b: 5px;
         position: relative;
         border-width: 0;
+    }
+    /* 小元件的液面薄一點，比例不變 */
+    .stat,
+    .dash-quota,
+    .filters,
+    details.advanced {
+        --edge-t: 1.5px;
+        --edge-x: 2px;
+        --edge-b: 3.5px;
+    }
+    .topbar-inner {
+        --edge-t: 1.5px;
+        --edge-x: 2px;
+        --edge-b: 3px;
     }
 
     .panel::before,
@@ -2777,10 +2814,12 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
         position: absolute;
         inset: 0;
         z-index: 1;
-        padding: 1.5px;
+        padding: var(--edge-t) var(--edge-x) var(--edge-b);
         border-radius: inherit;
-        background: linear-gradient(var(--edge-angle),
-            var(--edge-1) 0%, var(--edge-2) 30%, var(--edge-3) 68%, var(--edge-4) 100%);
+        background:
+            linear-gradient(to bottom, transparent 38%, var(--edge-pool) 100%),
+            linear-gradient(var(--edge-angle),
+                var(--edge-1) 0%, var(--edge-2) 30%, var(--edge-3) 68%, var(--edge-4) 100%);
         -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
         -webkit-mask-composite: xor;
         mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -2788,6 +2827,12 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     }
     /* 編輯懸浮窗把面板攤平成無框區塊，光邊跟著拿掉 */
     .form-dialog-body .panel::before { content: none; }
+
+    /* 內容貼邊的容器（表格面板、連結資訊格）讓出光邊的寬度，
+       底部加厚的液面才不會壓在最後一列上 */
+    .panel-flush,
+    .card-flush,
+    body .link-facts { padding: var(--edge-t) var(--edge-x) var(--edge-b); }
 
     /* 正在輸入的面板：光邊換成 sap→water 的焦點色 */
     .panel:has(:is(.input, .select, .textarea):focus),
@@ -2798,7 +2843,9 @@ dl.meta dt:last-of-type, dl.meta dd:last-of-type { border-bottom: 0; }
     }
 }
 
-/* .link-facts 定義在之後才載入的 theme-ui.css，需多一層 body 才蓋得過 */
+/* 輪廓：大面板與登入卡起伏明顯，起伏集中在水平半徑，矮的面板才不會被
+   擠成菱形；小統計卡維持克制，只帶一點不對稱。
+   .link-facts 定義在之後才載入的 theme-ui.css，需多一層 body 才蓋得過 */
 .panel,
 .card,
 .console,
@@ -2816,14 +2863,28 @@ details.advanced { border-radius: var(--blob-md); }
 .form-dialog-body .panel { border-radius: 0; }
 .alert { border-radius: var(--blob-md); }
 
+/* 表面：上緣一道反光、下緣沉著 water 的折射色，看起來有液體的厚度 */
 .panel,
 .card,
 .console,
-.dash-quota { box-shadow: var(--shadow-sm), var(--meniscus); }
+.dash-quota,
+.stat { box-shadow: var(--shadow-sm), var(--meniscus); }
+.landing-feature { box-shadow: var(--shadow-sm), var(--meniscus); }
 .auth-card,
 .status-card { box-shadow: var(--shadow-lg), var(--meniscus); }
 .topbar-inner { box-shadow: var(--shadow-md), var(--meniscus); }
+.filters,
+details.advanced { box-shadow: var(--meniscus); }
+.stat:hover,
+.panel-lift:hover,
+.landing-feature:hover { box-shadow: var(--shadow-md), var(--meniscus); }
 .form-dialog-body .panel { box-shadow: none; }
+/* 背景是純色的面板再疊一層由亮到沉的液面漸層；自帶背景的卡片不動 */
+.panel,
+.card:not(.landing-feature),
+.dash-quota,
+.stat:not(.tone-sap):not(.stat-vital) { background-image: var(--surface-sheen); }
+.form-dialog-body .panel { background-image: none; }
 
 @media (prefers-reduced-motion: no-preference) {
     /* 會回應游標的面板：圓角以彈簧曲線晃成另一個形狀，光邊順著邊緣滑過去 */
@@ -3013,10 +3074,18 @@ details.advanced[open] > summary {
         --bar-human: #c4e36a;
         --bar-bot: #4c6354;
         --chart-grid: rgba(196, 227, 106, .14);
-        --meniscus: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -16px 24px -20px rgba(140, 192, 182, .22);
+        --meniscus: inset 0 1px 0 rgba(255, 255, 255, .10),
+            inset 0 -14px 22px -14px rgba(140, 192, 182, .26),
+            inset 18px 20px 30px -24px rgba(196, 227, 106, .16);
+        --edge-pool: color-mix(in srgb, var(--water) 46%, transparent);
+        --sheen-hi: rgba(255, 255, 255, .045);
+        --sheen-lo: color-mix(in srgb, var(--water) 8%, transparent);
+        --pool-sap: color-mix(in srgb, var(--sap) 7%, transparent);
+        --pool-water: color-mix(in srgb, var(--water) 9%, transparent);
     }
     :root:not([data-theme="light"]) body {
         background-image:
+        var(--pools),
         radial-gradient(1000px 560px at 6% -10%, rgba(196, 227, 106, .07), transparent 60%),
         radial-gradient(820px 520px at 100% 0%, rgba(140, 192, 182, .07), transparent 62%),
         radial-gradient(900px 640px at 50% 112%, rgba(196, 227, 106, .04), transparent 70%);
@@ -3151,10 +3220,18 @@ details.advanced[open] > summary {
     --bar-human: #c4e36a;
     --bar-bot: #4c6354;
     --chart-grid: rgba(196, 227, 106, .14);
-    --meniscus: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -16px 24px -20px rgba(140, 192, 182, .22);
+    --meniscus: inset 0 1px 0 rgba(255, 255, 255, .10),
+        inset 0 -14px 22px -14px rgba(140, 192, 182, .26),
+        inset 18px 20px 30px -24px rgba(196, 227, 106, .16);
+    --edge-pool: color-mix(in srgb, var(--water) 46%, transparent);
+    --sheen-hi: rgba(255, 255, 255, .045);
+    --sheen-lo: color-mix(in srgb, var(--water) 8%, transparent);
+    --pool-sap: color-mix(in srgb, var(--sap) 7%, transparent);
+    --pool-water: color-mix(in srgb, var(--water) 9%, transparent);
 }
 :root[data-theme="dark"] body {
     background-image:
+    var(--pools),
     radial-gradient(1000px 560px at 6% -10%, rgba(196, 227, 106, .07), transparent 60%),
     radial-gradient(820px 520px at 100% 0%, rgba(140, 192, 182, .07), transparent 62%),
     radial-gradient(900px 640px at 50% 112%, rgba(196, 227, 106, .04), transparent 70%);
