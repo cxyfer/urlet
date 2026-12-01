@@ -16,6 +16,9 @@ BASE = sys.argv[1]
 OUT = sys.argv[2]
 
 VIEWPORT = {"width": 1280, "height": 900}
+# Every context asks for reduced motion: some cards animate their edge on load,
+# and a shot taken mid-animation would differ from run to run.
+STILL = {"reduced_motion": "reduce"}
 
 
 def shoot(page, path, name, full=True):
@@ -38,7 +41,7 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
 
     # ---------------------------------------------------------------- English
-    context = browser.new_context(viewport=VIEWPORT, device_scale_factor=2)
+    context = browser.new_context(viewport=VIEWPORT, device_scale_factor=2, **STILL)
     page = context.new_page()
 
     # The public landing page at `/` is the first thing a visitor sees.
@@ -84,7 +87,7 @@ with sync_playwright() as playwright:
     # A `zh-TW` locale makes the browser send `Accept-Language: zh-TW`, which is
     # exactly how a first-time visitor is negotiated onto a language.
     zh = browser.new_context(
-        viewport=VIEWPORT, device_scale_factor=2, locale="zh-TW"
+        viewport=VIEWPORT, device_scale_factor=2, locale="zh-TW", **STILL
     )
     zh_page = zh.new_page()
     shoot(zh_page, "/", "landing-zh-hant")
@@ -93,7 +96,7 @@ with sync_playwright() as playwright:
 
     # ------------------------------------------------------------------ dark
     dark = browser.new_context(
-        viewport=VIEWPORT, device_scale_factor=2, color_scheme="dark"
+        viewport=VIEWPORT, device_scale_factor=2, color_scheme="dark", **STILL
     )
     dark_page = dark.new_page()
     login(dark_page)
@@ -103,7 +106,7 @@ with sync_playwright() as playwright:
 
     # ---------------------------------------------------------------- mobile
     mobile = browser.new_context(
-        viewport={"width": 390, "height": 844}, device_scale_factor=2
+        viewport={"width": 390, "height": 844}, device_scale_factor=2, **STILL
     )
     mobile_page = mobile.new_page()
     shoot(mobile_page, "/", "landing-mobile")
