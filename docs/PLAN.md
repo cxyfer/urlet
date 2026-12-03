@@ -25,6 +25,7 @@
 | P6 Admin panel and API | ✅ Done | `c74302a ✨ feat(admin): add admin panel, invites, settings and maintenance` |
 | P7 Tests and documentation | ✅ Done | See `git log` (smoke.sh, README, API.md, DEPLOYMENT.md) |
 | P8 Final verification | ✅ Done | See `git log` (release build, image strategy, wrap-up) |
+| P9 i18n, bot protection and navigation homepage (v1.1) | ✅ Done | See `git log` (trilingual i18n, captcha, landing page) |
 | P10 User groups (v1.2) | ✅ Done | See `git log` (migration 0004, group API/UI, trilingual strings, docs) |
 | P11 Group domain policy (v1.2) | ✅ Done | See `git log` (migration 0005, default domain + allowlist, admin UI/API, tests) |
 | P12 Switchable themes (v1.4) | ✅ Done | See `git log` (migration 0010, theme registry, admin catalogue, six template sets, tests) |
