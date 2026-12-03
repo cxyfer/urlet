@@ -16,9 +16,10 @@ pub const FAVICON: &str = include_str!("assets/favicon.svg");
 
 // The API reference. Scalar is vendored rather than pulled from a CDN: the
 // strict `script-src 'self'` policy would refuse a remote bundle, and a
-// self-hosted instance may have no outbound network at all. Refresh it with
-// `scripts/update-scalar.sh`, which pins the version and the digest.
-pub const SCALAR_JS: &str = include_str!("assets/scalar.js");
+// self-hosted instance may have no outbound network at all. Stored pre-gzipped
+// to keep the binary small; refresh it with `scripts/update-scalar.sh`, which
+// pins the version and the digest of the uncompressed bundle.
+pub const SCALAR_JS_GZ: &[u8] = include_bytes!("assets/scalar.js.gz");
 pub const SCALAR_INIT_JS: &str = include_str!("assets/scalar-init.js");
 
 // The OpenAPI contracts are generated from `openapi/` by

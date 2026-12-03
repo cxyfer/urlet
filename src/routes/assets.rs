@@ -1,8 +1,11 @@
 //! Embedded static assets.
 
+use std::io::Read;
+
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use flate2::read::GzDecoder;
 
 use crate::assets;
 use crate::db::custom_themes;
@@ -20,6 +23,40 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
         body,
     )
         .into_response()
+}
+
+/// Whether the request's `Accept-Encoding` header allows `gzip`.
+///
+/// Matches `gzip` case-insensitively across comma-separated codings and treats
+/// an explicit `q=0` (including `0.0`, `0.00`, `0.000`) or invalid `q` value
+/// as refusing gzip.
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    for value in headers.get_all(header::ACCEPT_ENCODING) {
+        let Ok(raw) = value.to_str() else {
+            continue;
+        };
+        for item in raw.split(',') {
+            let mut parts = item.split(';');
+            let coding = parts.next().unwrap_or("").trim();
+            if !coding.eq_ignore_ascii_case("gzip") {
+                continue;
+            }
+            let mut accepted = true;
+            for param in parts {
+                if let Some((key, val)) = param.split_once('=') {
+                    if key.trim().eq_ignore_ascii_case("q") {
+                        accepted = val
+                            .trim()
+                            .parse::<f32>()
+                            .ok()
+                            .is_some_and(|q| q > 0.0 && q <= 1.0);
+                    }
+                }
+            }
+            return accepted;
+        }
+    }
+    false
 }
 
 pub async fn css() -> Response {
@@ -41,8 +78,58 @@ pub async fn theme_ui_css() -> Response {
 }
 
 /// The vendored Scalar bundle that renders the API reference.
-pub async fn scalar_js() -> Response {
-    asset("application/javascript; charset=utf-8", assets::SCALAR_JS)
+///
+/// Stored pre-gzipped in the binary. Clients that accept `gzip` receive the
+/// embedded bytes directly; others get an on-demand decompression so the ~5 MB
+/// uncompressed bundle is never pinned in RAM.
+pub async fn scalar_js(headers: HeaderMap) -> Response {
+    if accepts_gzip(&headers) {
+        return (
+            [
+                (
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/javascript; charset=utf-8"),
+                ),
+                (header::CONTENT_ENCODING, HeaderValue::from_static("gzip")),
+                (header::VARY, HeaderValue::from_static("Accept-Encoding")),
+                (header::CACHE_CONTROL, HeaderValue::from_static(CACHE)),
+            ],
+            assets::SCALAR_JS_GZ,
+        )
+            .into_response();
+    }
+
+    let body = match tokio::task::spawn_blocking(|| {
+        let mut decoder = GzDecoder::new(assets::SCALAR_JS_GZ);
+        let mut out = Vec::new();
+        decoder.read_to_end(&mut out)?;
+        Ok::<_, std::io::Error>(out)
+    })
+    .await
+    {
+        Ok(Ok(body)) => body,
+        Ok(Err(err)) => {
+            tracing::error!(error = %err, "cannot decompress embedded scalar bundle");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+        Err(err) => {
+            tracing::error!(error = %err, "scalar decompression task failed");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/javascript; charset=utf-8"),
+            ),
+            (header::VARY, HeaderValue::from_static("Accept-Encoding")),
+            (header::CACHE_CONTROL, HeaderValue::from_static(CACHE)),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 /// The small script that mounts the reference from the page's data attributes.
