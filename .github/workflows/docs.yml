@@ -1,6 +1,7 @@
 name: Documentation site
 
-# Builds `docs-site/` and publishes it to the `gh-pages` branch.
+# Builds `docs-site/` and verifies the static export on pull requests; pushes to
+# `master` and manual dispatches also publish the export to `gh-pages`.
 #
 # The site is a separate artifact: the Rust build, the container image and the
 # binary's own `/docs` reference are all untouched by it. The workflow is
@@ -12,6 +13,13 @@ name: Documentation site
 # on a long-lived branch that would have to be kept in sync.
 
 on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "docs-site/**"
+      - "docs/**"
+      - "openapi/**"
+      - ".github/workflows/docs.yml"
   push:
     branches: [master]
     paths:
@@ -22,17 +30,22 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
+# Pull requests cancel superseded runs within their own PR-scoped group, while
+# publishes share `docs-publish` with `cancel-in-progress: false` so a PR never
+# cancels a live publish and consecutive publishes finish in order.
 concurrency:
-  group: docs-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.event.pull_request.number) || 'docs-publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  publish:
-    name: Build and publish
+  build:
+    name: Build and verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -83,6 +96,30 @@ jobs:
           grep -q '"/urlet/_next/' out/en/index.html
           grep -q 'href="/urlet/zh-TW/docs/api/"' out/zh-TW/docs/api/index.html
           echo "export looks complete"
+
+      - name: Upload built site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-site
+          path: docs-site/out
+          include-hidden-files: true
+          retention-days: 1
+
+  deploy:
+    name: Publish to gh-pages
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download built site
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-site
+          path: docs-site/out
 
       - name: Publish to gh-pages
         uses: peaceiris/actions-gh-pages@v4
