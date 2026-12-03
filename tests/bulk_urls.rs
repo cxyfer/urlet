@@ -525,3 +525,201 @@ async fn dashboard_bulk_form_works_and_renders_across_all_six_themes() {
         Some("/app?err=bulk_empty")
     );
 }
+
+#[tokio::test]
+async fn bulk_enable_skips_admin_locked_links() {
+    let app = TestApp::spawn().await;
+    let (admin_cookie, _) = app.register("admin@example.com", "supersecret").await;
+    let (alice_cookie, _) = app.register("alice@example.com", "supersecret").await;
+
+    let owner_disabled =
+        create_link(&app, &alice_cookie, "https://example.com/1", Some("od")).await;
+    let admin_locked = create_link(&app, &alice_cookie, "https://example.com/2", Some("al")).await;
+
+    // Owner disables the first link; administrator disables (locks) the second.
+    let res = app
+        .send(patch_json_as(
+            &format!("/api/v1/urls/{owner_disabled}"),
+            json!({ "status": "disabled" }),
+            &alice_cookie,
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+    let res = app
+        .send(patch_json_as(
+            &format!("/api/v1/admin/urls/{admin_locked}"),
+            json!({ "status": "disabled" }),
+            &admin_cookie,
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+    // Bulk enable re-enables the owner-disabled link and skips the admin-locked one.
+    let res = app
+        .post_json_as(
+            "/api/v1/urls/bulk",
+            json!({ "action": "enable", "ids": [owner_disabled, admin_locked] }),
+            &alice_cookie,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(
+        res.json(),
+        json!({ "action": "enable", "affected": 1, "skipped": 1 })
+    );
+
+    let first = app
+        .get_as(&format!("/api/v1/urls/{owner_disabled}"), &alice_cookie)
+        .await
+        .json();
+    assert_eq!(first["status"], "active");
+
+    let second = app
+        .get_as(&format!("/api/v1/urls/{admin_locked}"), &alice_cookie)
+        .await
+        .json();
+    assert_eq!(second["status"], "disabled");
+    assert_eq!(second["admin_locked"], true);
+}
+
+#[tokio::test]
+async fn batch_create_enforces_captcha_for_cookies_and_exempts_bearer_tokens() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    // Minimal local HTTP server mocking a Turnstile siteverify endpoint.
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind mock");
+    let addr = listener.local_addr().expect("mock addr");
+    let server = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf).await;
+            let body = r#"{"success":true,"hostname":"localhost"}"#;
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes()).await;
+        }
+    });
+
+    let verify_url = format!("http://{addr}/siteverify");
+    let app = TestApp::spawn_with(|config| {
+        config.captcha_verify_url = Some(verify_url);
+    })
+    .await;
+    let (admin_cookie, _) = app.register("admin@example.com", "supersecret").await;
+
+    // Enable captcha_on_create with Turnstile keys.
+    let settings_res = app
+        .send(common::put_json_as(
+            "/api/v1/admin/settings",
+            json!({
+                "captcha_provider": "turnstile",
+                "captcha_site_key": "test-site-key",
+                "captcha_secret_key": "test-secret-key",
+                "captcha_on_create": "true"
+            }),
+            &admin_cookie,
+        ))
+        .await;
+    assert_eq!(settings_res.status, StatusCode::OK, "{}", settings_res.body);
+
+    // Session cookie without captcha_token is rejected with 400 captcha_failed.
+    let missing = app
+        .post_json_as(
+            "/api/v1/urls/batch",
+            json!({ "items": [{ "target_url": "https://example.com/c1" }] }),
+            &admin_cookie,
+        )
+        .await;
+    assert_eq!(missing.status, StatusCode::BAD_REQUEST, "{}", missing.body);
+    assert_eq!(missing.json()["error"]["code"], "captcha_failed");
+
+    // Session cookie with a valid captcha_token succeeds.
+    let valid = app
+        .post_json_as(
+            "/api/v1/urls/batch",
+            json!({
+                "items": [{ "target_url": "https://example.com/c2", "slug": "cap-ok" }],
+                "captcha_token": "good-token"
+            }),
+            &admin_cookie,
+        )
+        .await;
+    assert_eq!(valid.status, StatusCode::OK, "{}", valid.body);
+    assert_eq!(valid.json()["created"], 1);
+
+    // Bearer API token is exempt and needs no captcha_token.
+    let token_res = app
+        .post_json_as(
+            "/api/v1/tokens",
+            json!({ "name": "batch-ci" }),
+            &admin_cookie,
+        )
+        .await;
+    assert_eq!(token_res.status, StatusCode::CREATED, "{}", token_res.body);
+    let token = token_res.json()["token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+
+    let bearer = app
+        .send(with_bearer(
+            post_json(
+                "/api/v1/urls/batch",
+                json!({
+                    "items": [{ "target_url": "https://example.com/c3", "slug": "cap-bearer" }]
+                }),
+            ),
+            &token,
+        ))
+        .await;
+    assert_eq!(bearer.status, StatusCode::OK, "{}", bearer.body);
+    assert_eq!(bearer.json()["created"], 1);
+
+    server.abort();
+}
+
+#[tokio::test]
+async fn batch_create_charges_rate_limit_per_item() {
+    let app = TestApp::spawn().await;
+    let (cookie, user) = app.register("alice@example.com", "supersecret").await;
+    let user_key = user["user"]["id"].as_i64().expect("user id").to_string();
+
+    // Drain 118 of the 120 hourly create_url tokens, leaving room for exactly 2 items.
+    for _ in 0..118 {
+        app.state
+            .limiters
+            .create_url
+            .check(&user_key)
+            .expect("within initial budget");
+    }
+
+    let res = app
+        .post_json_as(
+            "/api/v1/urls/batch",
+            json!({
+                "items": [
+                    { "target_url": "https://example.com/r1", "slug": "rl-1" },
+                    { "target_url": "https://example.com/r2", "slug": "rl-2" },
+                    { "target_url": "https://example.com/r3", "slug": "rl-3" },
+                    { "target_url": "https://example.com/r4", "slug": "rl-4" }
+                ]
+            }),
+            &cookie,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let body = res.json();
+    assert_eq!(body["created"], 2);
+    assert_eq!(body["failed"], 2);
+    let results = body["results"].as_array().expect("results");
+    assert_eq!(results[0]["ok"], true);
+    assert_eq!(results[1]["ok"], true);
+    assert_eq!(results[2]["ok"], false);
+    assert_eq!(results[2]["error"]["code"], "rate_limited");
+    assert_eq!(results[3]["ok"], false);
+    assert_eq!(results[3]["error"]["code"], "rate_limited");
+}

@@ -867,39 +867,9 @@ impl UrlContext<'_> {
             }
             BulkAction::AddTag => {
                 let name = tag_name.as_deref().unwrap_or_default();
-                let lowered = name.to_lowercase();
-                let mut ensured_tag_id: Option<i64> = None;
-
+                let max_tags = MAX_TAGS as i64;
                 for &id in &unique_ids {
-                    let Some(url) = urls::find_owned(self.pool, id, self.actor.id)
-                        .await
-                        .map_err(AppError::from)?
-                    else {
-                        skipped += 1;
-                        continue;
-                    };
-                    let existing = tags::for_url(self.pool, url.id)
-                        .await
-                        .map_err(AppError::from)?;
-                    if existing.len() >= MAX_TAGS
-                        || existing
-                            .iter()
-                            .any(|tag| tag.name.to_lowercase() == lowered)
-                    {
-                        skipped += 1;
-                        continue;
-                    }
-                    let tag_id = match ensured_tag_id {
-                        Some(tid) => tid,
-                        None => {
-                            let tid = tags::ensure(self.pool, self.actor.id, name)
-                                .await
-                                .map_err(AppError::from)?;
-                            ensured_tag_id = Some(tid);
-                            tid
-                        }
-                    };
-                    if tags::add_to_url(self.pool, url.id, tag_id)
+                    if tags::add_to_url_under_cap(self.pool, self.actor.id, id, name, max_tags)
                         .await
                         .map_err(AppError::from)?
                     {

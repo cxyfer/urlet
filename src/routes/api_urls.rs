@@ -296,11 +296,11 @@ pub async fn batch_create(
     CurrentUser { user, token_id, .. }: CurrentUser,
     Json(payload): Json<BatchCreatePayload>,
 ) -> Result<Json<BatchCreateResponse>, ApiError> {
-    state
-        .limiters
-        .create_url
-        .check(&user.id.to_string())
-        .map_err(|retry| ApiError(AppError::rate_limited(retry)))?;
+    if payload.items.is_empty() || payload.items.len() > MAX_BATCH_ITEMS {
+        return Err(ApiError(AppError::bad_request(format!(
+            "items must contain between 1 and {MAX_BATCH_ITEMS} entries"
+        ))));
+    }
 
     if token_id.is_none() {
         verify_captcha(
@@ -312,18 +312,27 @@ pub async fn batch_create(
         .await?;
     }
 
-    if payload.items.is_empty() || payload.items.len() > MAX_BATCH_ITEMS {
-        return Err(ApiError(AppError::bad_request(format!(
-            "items must contain between 1 and {MAX_BATCH_ITEMS} entries"
-        ))));
-    }
-
     let context = context(&state, &client, &user);
+    let user_key = user.id.to_string();
     let mut created = 0usize;
     let mut failed = 0usize;
     let mut results = Vec::with_capacity(payload.items.len());
 
     for (index, item) in payload.items.into_iter().enumerate() {
+        if let Err(retry) = state.limiters.create_url.check(&user_key) {
+            let err = AppError::rate_limited(retry);
+            failed += 1;
+            results.push(BatchItemResult {
+                index,
+                ok: false,
+                url: None,
+                error: Some(BatchItemError {
+                    code: err.code(),
+                    message: err.message(),
+                }),
+            });
+            continue;
+        }
         match context.create(item.into_input()).await {
             Ok(url) => {
                 let dto = to_dto(&state, &url).await?;

@@ -145,14 +145,77 @@ pub async fn set_for_url(pool: &Pool, url_id: i64, tag_ids: &[i64]) -> Result<()
     Ok(())
 }
 
-/// Attach one tag to a link. Returns `true` when the association was newly added.
-pub async fn add_to_url(pool: &Pool, url_id: i64, tag_id: i64) -> Result<bool, sqlx::Error> {
+/// Attach `tag_name` to `url_id` only if the link belongs to `user_id`, is live,
+/// does not already carry the tag, and currently has fewer than `max_tags` tags.
+/// Everything runs in one write transaction so concurrent requests cannot exceed
+/// `max_tags` on either SQLite or PostgreSQL.
+pub async fn add_to_url_under_cap(
+    pool: &Pool,
+    user_id: i64,
+    url_id: i64,
+    tag_name: &str,
+    max_tags: i64,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = crate::db::begin_write(pool).await?;
+
+    let owned: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM urls WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(url_id)
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if owned.is_none() {
+        tx.commit().await?;
+        return Ok(false);
+    }
+
+    let current_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM url_tags WHERE url_id = $1")
+        .bind(url_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if current_count >= max_tags {
+        tx.commit().await?;
+        return Ok(false);
+    }
+
+    let already_has: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM url_tags ut JOIN tags t ON t.id = ut.tag_id
+         WHERE ut.url_id = $1 AND t.user_id = $2 AND t.name = $3",
+    )
+    .bind(url_id)
+    .bind(user_id)
+    .bind(tag_name)
+    .fetch_one(&mut *tx)
+    .await?;
+    if already_has > 0 {
+        tx.commit().await?;
+        return Ok(false);
+    }
+
+    sqlx::query(
+        "INSERT INTO tags (user_id, name, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(tag_name)
+    .bind(now_iso())
+    .execute(&mut *tx)
+    .await?;
+
+    let tag_id: i64 = sqlx::query_scalar("SELECT id FROM tags WHERE user_id = $1 AND name = $2")
+        .bind(user_id)
+        .bind(tag_name)
+        .fetch_one(&mut *tx)
+        .await?;
+
     let result =
         sqlx::query("INSERT INTO url_tags (url_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
             .bind(url_id)
             .bind(tag_id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
+
+    tx.commit().await?;
     Ok(result.rows_affected() > 0)
 }
 

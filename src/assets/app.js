@@ -799,6 +799,16 @@
                     refresh();
                 });
             }
+            var tagInput = form.querySelector('input[name="tag"]');
+            var addTagBtn = form.querySelector('button[name="action"][value="add_tag"]');
+            if (tagInput && addTagBtn) {
+                tagInput.addEventListener("keydown", function (event) {
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        if (!addTagBtn.disabled) { addTagBtn.click(); }
+                    }
+                });
+            }
             items.forEach(function (box) { box.addEventListener("change", refresh); });
             refresh();
         });
