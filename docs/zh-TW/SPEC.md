@@ -694,6 +694,8 @@ SQLite 的 `NOCASE` 只折疊 ASCII 字母，`nocase` 則會折疊所有文字�
 | POST | `/api/v1/urls/{id}/preview/image` | multipart `image` 上傳（PNG/JPEG/GIF/WebP，≤ 2 MiB，≤ 4096 × 4096）→ 預覽 |
 | GET | `/api/v1/urls/{id}/stats?days=30` | 每日趨勢 + 維度分佈 + 摘要 |
 | GET | `/api/v1/urls/{id}/clicks?page=1` | 點擊明細（分頁） |
+| GET | `/api/v1/urls/export?format=csv\|json` | 匯出已登入使用者的全部未刪除短網址（預設 `json`；`Cache-Control: no-store`；CSV 會中和試算表公式前綴） |
+| GET | `/api/v1/urls/{id}/clicks/export?format=csv\|json` | 匯出單一自有短網址的全部點擊紀錄（預設 `json`；非自有或已刪除回 `404`；`Cache-Control: no-store`） |
 
 連結配額用盡、群組開關封鎖了送入的欄位，或轉址方式不符合群組政策時，回 403 `forbidden` 並附說明訊息。`PATCH` 時省略欄位代表維持原值，清除被封鎖的欄位則可接受；新開啟被封鎖的功能會被拒絕。非空的連結密碼一律視為新值，因此在密碼被封鎖時會被拒絕（FR-GROUP-3）。轉址方式政策會拒絕新的 `redirect_mode`（或 `PATCH` 時切換到被封鎖的模式），但允許維持目前模式與清除中轉頁文案。
 
@@ -927,7 +929,6 @@ v1.6 新增項目：
 | 團隊協作 / 共享工作區 | `users.group_id` 已能將帳號分組；可新增 `url_members` 把 `urls.user_id` 的所有權擴充到群組或團隊 |
 | 密碼重設 / Email 驗證 | `users.email_verified_at`、可新增 `password_resets` |
 | GeoIP 國家統計 | `clicks.country_code` 已存在，只需加入解析器 |
-| 點擊明細匯出 / CSV | `clicks` 完整欄位 + 索引 |
 | 稽核合規 | `audit_logs.metadata` JSON 保留完整上下文 |
 | SQLite → PostgreSQL 複製 | 兩邊 schema 逐欄相同（§6.6），因此 `urlet copy-db` 指令可依相依順序串流每張資料表並推進 identity |
 | 多個執行個體共用 PostgreSQL | 寫入交易與受彙總保護的寫入已在資料庫內序列化（FR-DB-6）；速率限制器、快取與上傳主題則需移出程序記憶體與本機檔案系統 |

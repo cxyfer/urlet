@@ -694,6 +694,8 @@ Registration assigns the default group; a supplied invite code is validated even
 | POST | `/api/v1/urls/{id}/preview/image` | Multipart `image` upload (PNG/JPEG/GIF/WebP, ≤ 2 MiB, ≤ 4096 × 4096) → the preview |
 | GET | `/api/v1/urls/{id}/stats?days=30` | Daily trend + dimension breakdown + summary |
 | GET | `/api/v1/urls/{id}/clicks?page=1` | Click details (paginated) |
+| GET | `/api/v1/urls/export?format=csv\|json` | Export all non-deleted links of the signed-in user (`json` default; `Cache-Control: no-store`; CSV neutralizes spreadsheet formula prefixes) |
+| GET | `/api/v1/urls/{id}/clicks/export?format=csv\|json` | Export all click records of one owned link (`json` default; `404` for non-owned/deleted links; `Cache-Control: no-store`) |
 
 A link quota exhaustion, a group toggle that blocks a submitted field, or a redirect mode outside the group policy returns 403 `forbidden` with a descriptive message. On `PATCH`, omitting a field keeps its current value and clearing a blocked field is accepted; switching a blocked feature on is refused. A non-empty link password is always a new value, so it is refused while passwords are blocked (FR-GROUP-3).
 
@@ -927,7 +929,6 @@ Revision 1.9 additions (PostgreSQL backend):
 | Team collaboration / shared workspaces | `users.group_id` already groups accounts; a `url_members` table can extend ownership from `urls.user_id` to a group or team |
 | Password reset / email verification | `users.email_verified_at`; a `password_resets` table can be added |
 | GeoIP country analytics | `clicks.country_code` already exists; only a resolver is missing |
-| Click export / CSV | The full `clicks` column set + indexes |
 | Audit compliance | `audit_logs.metadata` keeps the full JSON context |
 | SQLite → PostgreSQL copy | Both schemas are column-for-column equal (§6.6), so a `urlet copy-db` command could stream every table in dependency order and advance the identities |
 | Several instances on one PostgreSQL | Write transactions and aggregate-guarded writes are already serialised in the database (FR-DB-6); rate limiters, caches and uploaded themes would have to move out of process memory and the local filesystem |

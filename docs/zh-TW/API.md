@@ -249,6 +249,14 @@ Session 會滑動：每次活動（最多每分鐘寫入一次）都會把 `expi
 { "items": [ { "clicked_at": "...", "referrer_host": "news.example.com", "country_code": null, "device_type": "Desktop", "browser": "Chrome", "os": "Windows", "is_bot": false, "is_unique": true, "password_protected": false } ], "page": 1, "per_page": 20, "total": 42, "total_pages": 3 }
 ```
 
+### `GET /api/v1/urls/export?format=json`
+
+`200` → 以 JSON（`application/json; charset=utf-8`，`urlet-urls.json`）或 RFC 4180 CSV（`text/csv; charset=utf-8`，`urlet-urls.csv`）下載目前使用者擁有的全部未刪除短網址，並附帶 `Content-Disposition: attachment` 與 `Cache-Control: no-store`。省略 `format` 預設為 `json`；`csv`、`json` 以外的值一律回 `400`。絕不包含密碼雜湊；標籤在 JSON 為字串陣列、在 CSV 以分號分隔，且使用者可控的 CSV 文字欄位若（忽略前導 ASCII 空白後）以 `=`、`+`、`-`、`@`、`\t` 或 `\r` 開頭，會在引號處理前加上 `'` 以中和試算表公式注入。
+
+### `GET /api/v1/urls/{id}/clicks/export?format=json`
+
+`200` → 以 JSON 或 RFC 4180 CSV（`urlet-clicks-<slug>.json`／`.csv`）下載目前使用者所擁有單一短網址的全部點擊紀錄，並附帶 `Content-Disposition: attachment` 與 `Cache-Control: no-store`。連結不存在、已軟刪除或屬於他人時回 `404`；不支援的 `format` 回 `400`。絕不包含 IP 位址與 visitor 雜湊，CSV 文字欄位套用相同的公式注入中和規則。
+
 ### `UrlDto`
 
 ```json

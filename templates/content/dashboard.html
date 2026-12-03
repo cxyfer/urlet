@@ -151,7 +151,11 @@
 <div class="panel panel-flush">
     <div class="table-toolbar">
         <h2>{{ lang.t("dashboard.table.short_link") }}</h2>
-        <span class="panel-sub" aria-hidden="true">N / 06</span>
+        <div class="row row-tight">
+            <a class="btn btn-sm btn-ghost" href="/api/v1/urls/export?format=csv" download="urlet-urls.csv">{{ lang.t("export.csv") }}</a>
+            <a class="btn btn-sm btn-ghost" href="/api/v1/urls/export?format=json" download="urlet-urls.json">{{ lang.t("export.json") }}</a>
+            <span class="panel-sub" aria-hidden="true">N / 06</span>
+        </div>
     </div>
 
     <div class="filter-wrap">

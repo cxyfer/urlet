@@ -230,7 +230,11 @@
 <div class="panel panel-flush">
     <div class="table-toolbar">
         <h2>{{ lang.t("url_detail.clicks.heading") }}</h2>
-        <span class="panel-sub" aria-hidden="true">LOG / 07</span>
+        <div class="row row-tight">
+            <a class="btn btn-sm btn-ghost" href="/api/v1/urls/{{ url.id }}/clicks/export?format=csv" download>{{ lang.t("export.csv") }}</a>
+            <a class="btn btn-sm btn-ghost" href="/api/v1/urls/{{ url.id }}/clicks/export?format=json" download>{{ lang.t("export.json") }}</a>
+            <span class="panel-sub" aria-hidden="true">LOG / 07</span>
+        </div>
     </div>
     {% if clicks.len() > 0 %}
     <div class="table-wrap">

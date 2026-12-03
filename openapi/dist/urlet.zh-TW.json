@@ -509,6 +509,76 @@
         }
       }
     },
+    "/api/v1/urls/export": {
+      "get": {
+        "tags": [
+          "短網址"
+        ],
+        "summary": "匯出自己的短網址",
+        "description": "以 CSV 或 JSON 下載已認證帳號擁有的所有未刪除短網址。絕不包含密碼雜湊，CSV 文字欄位會中和試算表公式注入。",
+        "operationId": "exportUrls",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "匯出格式（`json` 或 `csv`），預設為 `json`。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json",
+              "example": "csv"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "短網址匯出附件。",
+            "headers": {
+              "Content-Disposition": {
+                "description": "附件檔名（`urlet-urls.csv` 或 `urlet-urls.json`）。",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "一律為 `no-store`。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UrlExportRow"
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/api/v1/urls/{id}": {
       "get": {
         "tags": [
@@ -768,6 +838,90 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/urls/{id}/clicks/export": {
+      "get": {
+        "tags": [
+          "短網址"
+        ],
+        "summary": "匯出短網址的點擊紀錄",
+        "description": "以 CSV 或 JSON 下載已認證帳號所擁有單一短網址的全部點擊紀錄。絕不包含 IP 位址與 visitor 雜湊，CSV 文字欄位會中和試算表公式注入。",
+        "operationId": "exportUrlClicks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "短網址的數值 id。",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "example": 42
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "匯出格式（`json` 或 `csv`），預設為 `json`。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json",
+              "example": "csv"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "點擊紀錄匯出附件。",
+            "headers": {
+              "Content-Disposition": {
+                "description": "附件檔名（`urlet-clicks-<slug>.csv` 或 `.json`）。",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "一律為 `no-store`。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClickExportRow"
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3751,6 +3905,223 @@
           }
         },
         "required": [
+          "clicked_at",
+          "referrer_host",
+          "country_code",
+          "device_type",
+          "browser",
+          "os",
+          "is_bot",
+          "is_unique",
+          "password_protected"
+        ]
+      },
+      "UrlExportRow": {
+        "type": "object",
+        "description": "Export representation of a short link. Never contains a password hash.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Numeric link identifier.",
+            "example": 42
+          },
+          "domain": {
+            "type": "string",
+            "description": "Hostname the short link is bound to.",
+            "example": "s.example.com"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Short path segment.",
+            "example": "promo"
+          },
+          "short_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Complete short URL including scheme and host.",
+            "example": "https://s.example.com/promo"
+          },
+          "target_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Destination URL.",
+            "example": "https://example.com/landing"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional human-readable label.",
+            "example": "Spring campaign"
+          },
+          "tags": {
+            "type": "array",
+            "description": "Tag names attached to the link.",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "campaign",
+              "docs"
+            ]
+          },
+          "redirect_code": {
+            "type": "integer",
+            "format": "int64",
+            "description": "HTTP redirect status code (`301`, `302`, `307` or `308`).",
+            "example": 302
+          },
+          "redirect_mode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "splash"
+            ],
+            "description": "Whether visitors redirect immediately or see a splash page first.",
+            "example": "direct"
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "Whether the link status is `active`.",
+            "example": true
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "Whether the link requires a password before redirecting.",
+            "example": false
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "ISO-8601 UTC expiry timestamp, or `null` when the link does not expire.",
+            "example": null
+          },
+          "max_clicks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Maximum allowed clicks, or `null` when unlimited.",
+            "example": null
+          },
+          "click_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total recorded clicks on the link.",
+            "example": 128
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 UTC timestamp when the link was created.",
+            "example": "2030-01-31T12:00:00.000Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 UTC timestamp of the last update.",
+            "example": "2030-01-31T12:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "slug",
+          "short_url",
+          "target_url",
+          "title",
+          "tags",
+          "redirect_code",
+          "redirect_mode",
+          "is_active",
+          "has_password",
+          "expires_at",
+          "max_clicks",
+          "click_count",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ClickExportRow": {
+        "type": "object",
+        "description": "Export representation of one click record. Deliberately free of IP addresses and visitor hashes.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Numeric click identifier.",
+            "example": 1001
+          },
+          "clicked_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-8601 UTC timestamp of the click.",
+            "example": "2030-01-31T12:00:00.000Z"
+          },
+          "referrer_host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hostname of the referrer, or `null` for a direct visit.",
+            "example": "news.example.com"
+          },
+          "country_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Two-letter country code derived from the request, or `null` when unknown.",
+            "example": "TW"
+          },
+          "device_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parsed device class, for example `Desktop`, or `null` when unknown.",
+            "example": "Desktop"
+          },
+          "browser": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parsed browser name, or `null` when unknown.",
+            "example": "Chrome"
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parsed operating system, or `null` when unknown.",
+            "example": "Windows"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Whether the click was classified as automated traffic.",
+            "example": false
+          },
+          "is_unique": {
+            "type": "boolean",
+            "description": "Whether the click counted as a unique visitor.",
+            "example": true
+          },
+          "password_protected": {
+            "type": "boolean",
+            "description": "Whether the click happened on a password-protected link.",
+            "example": false
+          }
+        },
+        "required": [
+          "id",
           "clicked_at",
           "referrer_host",
           "country_code",
