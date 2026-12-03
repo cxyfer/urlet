@@ -766,6 +766,55 @@
         tick();
     }
 
+    /* Dashboard bulk selection: toggle select-all, show selected count, and
+       disable submit buttons until at least one link is checked. Without JS
+       all controls remain usable via standard form submission. */
+    function initBulkForms() {
+        document.querySelectorAll("[data-bulk-form]").forEach(function (form) {
+            var all = form.querySelector("[data-bulk-all]");
+            var items = Array.prototype.slice.call(form.querySelectorAll("[data-bulk-item]"));
+            var submits = Array.prototype.slice.call(form.querySelectorAll("[data-bulk-submit]"));
+            var count = form.querySelector("[data-bulk-count]");
+            var template = count ? (count.getAttribute("data-bulk-template") || "{count}") : "";
+            if (!items.length) { return; }
+
+            function refresh() {
+                var selected = 0;
+                items.forEach(function (box) { if (box.checked) { selected += 1; } });
+                if (all) {
+                    all.checked = selected === items.length;
+                    all.indeterminate = selected > 0 && selected < items.length;
+                }
+                submits.forEach(function (button) { button.disabled = selected === 0; });
+                if (count) {
+                    count.textContent = template.replace("{count}", String(selected));
+                    count.hidden = false;
+                }
+            }
+
+            if (all) {
+                all.addEventListener("change", function () {
+                    var checked = all.checked;
+                    items.forEach(function (box) { box.checked = checked; });
+                    refresh();
+                });
+            }
+            var tagInput = form.querySelector('input[name="tag"]');
+            var addTagBtn = form.querySelector('button[name="action"][value="add_tag"]');
+            if (tagInput && addTagBtn) {
+                tagInput.addEventListener("keydown", function (event) {
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        if (!addTagBtn.disabled) { addTagBtn.click(); }
+                    }
+                });
+            }
+            items.forEach(function (box) { box.addEventListener("change", refresh); });
+            refresh();
+        });
+    }
+
+    initBulkForms();
     initServerClock();
 
     /* 伺服器端渲染的操作結果在載入時就帶著文字，部分螢幕閱讀器不會播報

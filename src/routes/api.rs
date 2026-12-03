@@ -24,6 +24,8 @@ pub fn router() -> Router<AppState> {
         // short links
         .route("/urls", get(api_urls::list).post(api_urls::create))
         .route("/urls/export", get(api_export::export_urls))
+        .route("/urls/batch", post(api_urls::batch_create))
+        .route("/urls/bulk", post(api_urls::bulk))
         .route(
             "/urls/{id}",
             get(api_urls::get)

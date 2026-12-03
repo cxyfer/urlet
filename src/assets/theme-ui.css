@@ -596,6 +596,18 @@ footer.colophon .theme-menu {
     margin: 0 0 .7rem;
 }
 :where(.panel-head h2, .panel-head h3, .table-toolbar h2) { margin: 0; font-size: 1.05rem; }
+:where(.bulk-toolbar) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    padding: 0 1rem .75rem;
+}
+:where(.bulk-actions) { flex-wrap: wrap; align-items: center; }
+:where(.bulk-tag-group) { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.bulk-tag-group .input.input-sm { padding: .28rem .5rem; font-size: .82rem; width: auto; min-width: 7.5rem; }
+:where(.col-check) { width: 2.2rem; text-align: center; }
 :where(.panel-sub) {
     font: .68rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     letter-spacing: .1em;

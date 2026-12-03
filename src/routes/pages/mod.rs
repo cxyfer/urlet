@@ -91,6 +91,11 @@ pub fn flash_from_query(ok: Option<&str>, err: Option<&str>) -> Option<Flash> {
             "created" => "flash.ok.created",
             "updated" => "flash.ok.updated",
             "deleted" => "flash.ok.deleted",
+            "bulk_enabled" => "flash.ok.bulk_enabled",
+            "bulk_disabled" => "flash.ok.bulk_disabled",
+            "bulk_deleted" => "flash.ok.bulk_deleted",
+            "bulk_tagged" => "flash.ok.bulk_tagged",
+            "bulk_untagged" => "flash.ok.bulk_untagged",
             "profile" => "flash.ok.profile",
             "password" => "flash.ok.password",
             "session" => "flash.ok.session",
@@ -122,6 +127,8 @@ pub fn flash_from_query(ok: Option<&str>, err: Option<&str>) -> Option<Flash> {
     if let Some(code) = err {
         let key = match code {
             "invalid" => "flash.err.invalid",
+            "bulk_empty" => "flash.err.bulk_empty",
+            "bulk_tag_required" => "flash.err.bulk_tag_required",
             "conflict" => "flash.err.conflict",
             "not_found" => "flash.err.not_found",
             "rate_limited" => "flash.err.rate_limited",
@@ -469,6 +476,7 @@ pub fn router() -> Router<AppState> {
                 crate::services::url_preview::MAX_BODY_BYTES,
             )),
         )
+        .route("/urls/bulk", post(urls::bulk))
         .route(
             "/urls/{id}",
             get(urls::detail)

@@ -19,6 +19,7 @@ pub mod action {
     pub const URL_CREATED: &str = "url.created";
     pub const URL_UPDATED: &str = "url.updated";
     pub const URL_DELETED: &str = "url.deleted";
+    pub const URL_BULK_UPDATED: &str = "url.bulk_updated";
     pub const TOKEN_CREATED: &str = "token.created";
     pub const TOKEN_REVOKED: &str = "token.revoked";
     pub const INVITE_CREATED: &str = "invite.created";

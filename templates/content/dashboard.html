@@ -187,72 +187,91 @@
     </div>
 
     {% if urls.len() > 0 %}
-    <div class="table-wrap">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>{{ lang.t("dashboard.table.short_link") }}</th>
-                    <th>{{ lang.t("common.destination") }}</th>
-                    <th>{{ lang.t("dashboard.new.tags") }}</th>
-                    <th class="num">{{ lang.t("common.clicks") }}</th>
-                    <th>{{ lang.t("common.state") }}</th>
-                    <th>{{ lang.t("common.expiry") }}</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for url in urls %}
-                <tr>
-                    <td>
-                        <div class="cell-stack">
-                            <span class="mono" id="short-{{ url.id }}">{{ url.short_url }}</span>
-                            <div class="row row-tight">
-                                <button class="btn btn-sm btn-sage" type="button" data-copy="#short-{{ url.id }}">{{ lang.t("common.copy") }}</button>
-                                <a class="btn btn-sm btn-ghost" href="{{ url.short_url }}" target="_blank" rel="noopener">{{ lang.t("common.open") }}</a>
+    <form method="post" action="/app/urls/bulk" data-bulk-form>
+        <div class="bulk-toolbar" data-bulk-toolbar>
+            <span class="small muted" data-bulk-count data-bulk-template="{{ lang.t("dashboard.bulk.selected") }}" hidden></span>
+            <div class="row row-tight bulk-actions">
+                <button class="btn btn-sm btn-sage" type="submit" name="action" value="enable" data-bulk-submit>{{ lang.t("dashboard.bulk.enable") }}</button>
+                <button class="btn btn-sm btn-ghost" type="submit" name="action" value="disable" data-bulk-submit>{{ lang.t("dashboard.bulk.disable") }}</button>
+                {% if link_form.show_tags %}
+                <span class="bulk-tag-group">
+                    <input class="input input-sm" type="text" name="tag" maxlength="32" placeholder="{{ lang.t("dashboard.bulk.tag_placeholder") }}" aria-label="{{ lang.t("dashboard.bulk.tag_placeholder") }}">
+                    <button class="btn btn-sm btn-ghost" type="submit" name="action" value="add_tag" data-bulk-submit>{{ lang.t("dashboard.bulk.add_tag") }}</button>
+                    <button class="btn btn-sm btn-ghost" type="submit" name="action" value="remove_tag" data-bulk-submit>{{ lang.t("dashboard.bulk.remove_tag") }}</button>
+                </span>
+                {% endif %}
+                <button class="btn btn-sm btn-danger" type="submit" name="action" value="delete" data-bulk-submit data-confirm="{{ lang.t("dashboard.bulk.delete_confirm") }}">{{ lang.t("common.delete") }}</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th class="col-check"><input type="checkbox" data-bulk-all aria-label="{{ lang.t("dashboard.bulk.select_all") }}"></th>
+                        <th>{{ lang.t("dashboard.table.short_link") }}</th>
+                        <th>{{ lang.t("common.destination") }}</th>
+                        <th>{{ lang.t("dashboard.new.tags") }}</th>
+                        <th class="num">{{ lang.t("common.clicks") }}</th>
+                        <th>{{ lang.t("common.state") }}</th>
+                        <th>{{ lang.t("common.expiry") }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for url in urls %}
+                    <tr>
+                        <td class="col-check"><input type="checkbox" name="ids" value="{{ url.id }}" data-bulk-item aria-label="{{ lang.t("dashboard.bulk.select_row") }} {{ url.slug }}"></td>
+                        <td>
+                            <div class="cell-stack">
+                                <span class="mono" id="short-{{ url.id }}">{{ url.short_url }}</span>
+                                <div class="row row-tight">
+                                    <button class="btn btn-sm btn-sage" type="button" data-copy="#short-{{ url.id }}">{{ lang.t("common.copy") }}</button>
+                                    <a class="btn btn-sm btn-ghost" href="{{ url.short_url }}" target="_blank" rel="noopener">{{ lang.t("common.open") }}</a>
+                                </div>
                             </div>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="cell-stack">
-                            <span class="truncate" title="{{ url.target_url }}">{{ url.target_display }}</span>
-                            {% match url.title %}
-                            {% when Some with (title) %}<span class="small muted">{{ title }}</span>
+                        </td>
+                        <td>
+                            <div class="cell-stack">
+                                <span class="truncate" title="{{ url.target_url }}">{{ url.target_display }}</span>
+                                {% match url.title %}
+                                {% when Some with (title) %}<span class="small muted">{{ title }}</span>
+                                {% when None %}{% endmatch %}
+                                {% if url.has_password %}<span class="badge badge-accent">{{ lang.t("dashboard.table.password") }}</span>{% endif %}
+                                {% if url.is_splash %}<span class="badge">{{ lang.t("url.mode.splash") }}</span>{% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% for item in url.tags %}
+                            <span class="badge">{{ item }}</span>
+                            {% endfor %}
+                        </td>
+                        <td class="num">
+                            {{ url.click_count }}
+                            <div class="small muted">{{ url.unique_click_count }} {{ lang.t("common.unique") }}</div>
+                        </td>
+                        <td><span class="badge {{ url.state_class }}">{{ url.state_label }}</span></td>
+                        <td class="small">
+                            {% match url.expires_human %}
+                            {% when Some with (human) %}{{ human }}
+                            {% when None %}<span class="muted">{{ lang.t("common.never") }}</span>{% endmatch %}
+                            {% match url.max_clicks %}
+                            {% when Some with (limit) %}<div class="muted">{{ lang.t("common.max_prefix") }} {{ limit }}</div>
                             {% when None %}{% endmatch %}
-                            {% if url.has_password %}<span class="badge badge-accent">{{ lang.t("dashboard.table.password") }}</span>{% endif %}
-                            {% if url.is_splash %}<span class="badge">{{ lang.t("url.mode.splash") }}</span>{% endif %}
-                        </div>
-                    </td>
-                    <td>
-                        {% for item in url.tags %}
-                        <span class="badge">{{ item }}</span>
-                        {% endfor %}
-                    </td>
-                    <td class="num">
-                        {{ url.click_count }}
-                        <div class="small muted">{{ url.unique_click_count }} {{ lang.t("common.unique") }}</div>
-                    </td>
-                    <td><span class="badge {{ url.state_class }}">{{ url.state_label }}</span></td>
-                    <td class="small">
-                        {% match url.expires_human %}
-                        {% when Some with (human) %}{{ human }}
-                        {% when None %}<span class="muted">{{ lang.t("common.never") }}</span>{% endmatch %}
-                        {% match url.max_clicks %}
-                        {% when Some with (limit) %}<div class="muted">{{ lang.t("common.max_prefix") }} {{ limit }}</div>
-                        {% when None %}{% endmatch %}
-                    </td>
-                    <td class="nowrap">
-                        <div class="row row-tight">
-                            <a class="btn btn-sm btn-ghost" href="/app/urls/{{ url.id }}">{{ lang.t("dashboard.table.stats") }}</a>
-                            <a class="btn btn-sm btn-sage" href="/app/urls/{{ url.id }}/edit"
-                               data-link-dialog aria-haspopup="dialog"
-                               aria-label="{{ lang.t("common.edit") }} {{ url.slug }}">{{ lang.t("common.edit") }}</a>
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+                        </td>
+                        <td class="nowrap">
+                            <div class="row row-tight">
+                                <a class="btn btn-sm btn-ghost" href="/app/urls/{{ url.id }}">{{ lang.t("dashboard.table.stats") }}</a>
+                                <a class="btn btn-sm btn-sage" href="/app/urls/{{ url.id }}/edit"
+                                   data-link-dialog aria-haspopup="dialog"
+                                   aria-label="{{ lang.t("common.edit") }} {{ url.slug }}">{{ lang.t("common.edit") }}</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
 
     {% if total_pages > 1 %}
     <div class="pagination">

@@ -198,6 +198,8 @@ v1.9 欄是在 GitHub Codespace 中於 PostgreSQL 分支量測，映像以 repo 
 | FR-URL-8 | 標籤 | 使用者層級標籤，名稱唯一（同使用者內），建立網址時自動建立缺少的標籤 |
 | FR-URL-9 | 配額 | 每位使用者網址數量上限為 `max_urls_per_user` 的生效值：使用者所屬群組的 `user_groups.max_urls` 有設定時優先採用，否則使用全站設定（0 = 無限制；FR-GROUP-2） |
 | FR-URL-10 | 所有權隔離 | 所有 `/api/v1/urls*` 查詢強制 `user_id = current_user`；他人資源一律 404 |
+| FR-URL-11 | 批次建立 | `POST /api/v1/urls/batch` 接受 1–100 筆項目，依序經過與 `POST /api/v1/urls` 相同的驗證、配額、群組政策、網域策略、網址清理與稽核流程，回傳逐筆結果（`created`、`failed`、`results`）；Session Cookie 呼叫受 `captcha_on_create` 約束，Bearer Token 則豁免 |
+| FR-URL-12 | 批次操作 | `POST /api/v1/urls/bulk` 與儀表板表單 `POST /app/urls/bulk` 對呼叫者擁有的 1–100 筆去重 ID 套用 `enable`、`disable`、`delete`（軟刪除）、`add_tag` 或 `remove_tag`；不屬於呼叫者、已刪除、被管理員鎖定（`enable` 時）或已達標籤上限（`add_tag` 時）的 ID 靜默計入 `skipped` 且不透露是否存在；`add_tag` 受生效的 `allow_tags` 開關約束（`403`） |
 
 ### 4.3 密碼保護 (FR-PWD)
 
