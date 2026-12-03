@@ -112,7 +112,8 @@ Browser / curl          │                                                  │
                         │  │   ├─ /custom-themes/{key}   uploaded CSS      │
                         │  │   └─ /link-previews/{key}   preview images    │
                         │  ├─ /health           health check               │
-                        │  └─ /healthz          health check alias         │
+                        │  ├─ /healthz          health check alias         │
+                        │  └─ /metrics          Prometheus metrics (opt-in)│
                         │                                                  │
                         │ Middleware: security headers → request ID/log    │
                         │             → domain gate → theme → language     │
@@ -222,7 +223,7 @@ The v1.9 column is measured on the PostgreSQL branch in a GitHub Codespace, with
 
 | ID | Requirement | Description |
 |----|-------------|-------------|
-| FR-REDIR-1 | Routing | `GET /{slug}`; `/api/**`, `/app/**`, `/assets/**`, and `/health` are reserved prefixes |
+| FR-REDIR-1 | Routing | `GET /{slug}`; `/api/**`, `/app/**`, `/assets/**`, `/docs`, `/health`, `/healthz`, and `/metrics` are reserved paths |
 | FR-REDIR-2 | Redirect type | Supports 301 / 302 (default) / 307 / 308 |
 | FR-REDIR-3 | Click recording | Written asynchronously (`tokio::spawn`) to `clicks` and `url_daily_stats`, never blocking the redirect |
 | FR-REDIR-4 | User-agent parsing | Parses device_type / browser / os; bot user agents are flagged with `is_bot = 1` |
@@ -785,6 +786,8 @@ Group updates accept a partial representation: omitting a field keeps its curren
 | `URLET_UNLOCK_TTL_MINUTES` | `30` | Short-link unlock cookie lifetime (minutes) |
 | `URLET_LOG` | `info` | `tracing` filter |
 | `URLET_LOG_FORMAT` | `compact` | `compact` \| `json` |
+| `URLET_METRICS_ENABLED` | `false` | Enable the opt-in Prometheus scrape endpoint `GET /metrics` (returns `404` when `false`, host-agnostic when enabled) |
+| `URLET_METRICS_TOKEN` | — | Optional bearer token (`Authorization: Bearer <token>`) required for `GET /metrics`; compared in constant time and redacted from logs |
 | `URLET_DEFAULT_SLUG_LENGTH` | Read from the settings table | Override the automatic slug length (4–16) |
 | `URLET_CAPTCHA_PROVIDER` | `none` | Bot protection provider: `none` \| `turnstile` \| `recaptcha`; overrides `captcha_provider` when non-empty |
 | `URLET_CAPTCHA_SITE_KEY` | — | Provider site key; overrides `captcha_site_key` when non-empty |

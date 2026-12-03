@@ -88,6 +88,10 @@ pub struct Config {
     pub admin_password: Option<String>,
     pub log_filter: String,
     pub log_format: LogFormat,
+    /// Opt-in Prometheus scrape endpoint (`GET /metrics`).
+    pub metrics_enabled: bool,
+    /// Optional bearer token protecting `GET /metrics`.
+    pub metrics_token: Option<String>,
     /// Fallback slug length when the settings table is unavailable.
     pub default_slug_length: usize,
     /// Fallback per-user URL quota when the settings table is unavailable.
@@ -141,6 +145,8 @@ impl std::fmt::Debug for Config {
             .field("admin_password", &hidden(self.admin_password.is_some()))
             .field("log_filter", &self.log_filter)
             .field("log_format", &self.log_format)
+            .field("metrics_enabled", &self.metrics_enabled)
+            .field("metrics_token", &hidden(self.metrics_token.is_some()))
             .field("default_slug_length", &self.default_slug_length)
             .field("max_urls_per_user", &self.max_urls_per_user)
             .finish()
@@ -267,6 +273,12 @@ impl Config {
             admin_password: env_str("URLET_ADMIN_PASSWORD").filter(|v| !v.is_empty()),
             log_filter: env_str("URLET_LOG").unwrap_or_else(|| "info".into()),
             log_format: LogFormat::parse(&env_str("URLET_LOG_FORMAT").unwrap_or_default()),
+            metrics_enabled: env_str("URLET_METRICS_ENABLED")
+                .map(|v| parse_bool(&v))
+                .unwrap_or(false),
+            metrics_token: env_str("URLET_METRICS_TOKEN")
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
             default_slug_length: 7,
             max_urls_per_user: 1000,
         })
@@ -305,6 +317,8 @@ impl Config {
             admin_password: None,
             log_filter: "warn".into(),
             log_format: LogFormat::Compact,
+            metrics_enabled: false,
+            metrics_token: None,
             default_slug_length: 7,
             max_urls_per_user: 1000,
         }
@@ -562,10 +576,12 @@ mod tests {
         let mut config = Config::for_tests(Path::new("."));
         config.admin_password = Some("bootstrap-password".into());
         config.captcha_secret_key_override = Some("captcha-secret".into());
+        config.metrics_token = Some("metrics-scrape-secret".into());
 
         let printed = format!("{config:?}");
         assert!(!printed.contains("bootstrap-password"), "{printed}");
         assert!(!printed.contains("captcha-secret"), "{printed}");
+        assert!(!printed.contains("metrics-scrape-secret"), "{printed}");
         // The HMAC secret is never printable either, not even as bytes.
         assert!(!printed.contains("116"), "no byte dump of the secret");
         assert!(printed.contains(secret::REDACTED), "{printed}");

@@ -14,6 +14,7 @@ use crate::middleware::domain::HostContext;
 use crate::routes::extract::Flexible;
 use crate::services::click::ClickInput;
 use crate::services::cookies;
+use crate::services::metrics::RedirectOutcome;
 use crate::services::redirect_mode::RedirectMode;
 use crate::services::theme::{self, ThemeView};
 use crate::services::{password, target, unlock};
@@ -114,7 +115,10 @@ pub async fn redirect(
     host: Extension<HostContext>,
     slug: Path<String>,
 ) -> Result<Response> {
-    let mut response = redirect_inner(state, client, host, slug).await?;
+    let started = std::time::Instant::now();
+    let metrics = state.metrics.clone();
+    let (mut response, outcome) = redirect_inner(state, client, host, slug).await?;
+    metrics.record_redirect(outcome, started.elapsed());
     response
         .headers_mut()
         .append(header::VARY, HeaderValue::from_static("User-Agent"));
@@ -127,25 +131,25 @@ async fn redirect_inner(
     client: ClientInfo,
     Extension(host): Extension<HostContext>,
     Path(slug): Path<String>,
-) -> Result<Response> {
+) -> Result<(Response, RedirectOutcome)> {
     let Some(domain) = host.domain.as_ref() else {
-        return Ok(not_found_page(&state));
+        return Ok((not_found_page(&state), RedirectOutcome::NotFound));
     };
     let Some(url) = urls::find_by_domain_slug(&state.db, domain.id, &slug).await? else {
-        return Ok(not_found_page(&state));
+        return Ok((not_found_page(&state), RedirectOutcome::NotFound));
     };
 
     match url.state() {
-        UrlState::Deleted | UrlState::Disabled => Ok(not_found_page(&state)),
-        UrlState::Expired => Ok(gone_page(
-            &state,
-            "link.expired.title",
-            "link.expired.message",
+        UrlState::Deleted | UrlState::Disabled => {
+            Ok((not_found_page(&state), RedirectOutcome::NotFound))
+        }
+        UrlState::Expired => Ok((
+            gone_page(&state, "link.expired.title", "link.expired.message"),
+            RedirectOutcome::Gone,
         )),
-        UrlState::LimitReached => Ok(gone_page(
-            &state,
-            "link.expired.title",
-            "link.limit.message",
+        UrlState::LimitReached => Ok((
+            gone_page(&state, "link.expired.title", "link.limit.message"),
+            RedirectOutcome::Gone,
         )),
         UrlState::Active => {
             let preview = crate::db::url_previews::find(&state.db, url.id).await?;
@@ -170,35 +174,45 @@ async fn redirect_inner(
                         site_name: state.settings.site_name(),
                     };
                     let html = page.render().map_err(AppError::internal)?;
-                    return Ok(crate::routes::no_store(
-                        (StatusCode::OK, Html(html)).into_response(),
+                    return Ok((
+                        crate::routes::no_store((StatusCode::OK, Html(html)).into_response()),
+                        RedirectOutcome::Redirect,
                     ));
                 }
             }
             let has_password = url.has_password();
             if has_password && !is_unlocked(&state, &client, &domain.hostname, &url.slug) {
-                return Ok(password_page(&state, &url.slug, None, StatusCode::OK));
+                return Ok((
+                    password_page(&state, &url.slug, None, StatusCode::OK),
+                    RedirectOutcome::Password,
+                ));
             }
             spawn_click(&state, &client, &url);
             // A password page is the only interstitial a protected link shows:
             // after a successful unlock the visitor goes straight to the target.
             if has_password {
                 let response = redirect_response(&url);
-                return Ok(if preview.is_some() {
+                return Ok((
+                    if preview.is_some() {
+                        crate::routes::no_store(response)
+                    } else {
+                        response
+                    },
+                    RedirectOutcome::Redirect,
+                ));
+            }
+            let (response, outcome) = match RedirectMode::from_db(&url.redirect_mode) {
+                RedirectMode::Splash => (splash_page(&state, &url), RedirectOutcome::Splash),
+                RedirectMode::Direct => (redirect_response(&url), RedirectOutcome::Redirect),
+            };
+            Ok((
+                if preview.is_some() {
                     crate::routes::no_store(response)
                 } else {
                     response
-                });
-            }
-            let response = match RedirectMode::from_db(&url.redirect_mode) {
-                RedirectMode::Splash => splash_page(&state, &url),
-                RedirectMode::Direct => redirect_response(&url),
-            };
-            Ok(if preview.is_some() {
-                crate::routes::no_store(response)
-            } else {
-                response
-            })
+                },
+                outcome,
+            ))
         }
     }
 }

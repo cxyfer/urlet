@@ -9,13 +9,14 @@ pub mod theme;
 
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::config::Config;
 use crate::services::secret;
+use crate::state::AppState;
 
 /// Best effort client address. Proxy headers are only honoured when
 /// `URLET_TRUST_PROXY` is enabled, so a spoofed header cannot bypass the
@@ -169,6 +170,13 @@ pub async fn request_id(mut request: Request, next: Next) -> Response {
 /// Request id, injected by [`request_id`].
 #[derive(Debug, Clone)]
 pub struct RequestId(pub String);
+
+/// Count HTTP responses by status class (`2xx`..`5xx`) for `/metrics`.
+pub async fn http_metrics(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let response = next.run(request).await;
+    state.metrics.record_http_status(response.status().as_u16());
+    response
+}
 
 #[cfg(test)]
 mod tests {

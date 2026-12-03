@@ -114,7 +114,8 @@ Browser / curl          │                                                  │
                         │  │   ├─ /custom-themes/{key}   上傳 CSS          │
                         │  │   └─ /link-previews/{key}   預覽圖片          │
                         │  ├─ /health           健康檢查                   │
-                        │  └─ /healthz          健康檢查別名               │
+                        │  ├─ /healthz          健康檢查別名               │
+                        │  └─ /metrics          Prometheus 指標（選用）    │
                         │                                                  │
                         │ Middleware: 安全標頭 → 請求 ID/日誌              │
                         │             → 網域閘門 → 主題 → 語言             │
@@ -224,7 +225,7 @@ v1.9 欄是在 GitHub Codespace 中於 PostgreSQL 分支量測，映像以 repo 
 
 | ID | 需求 | 說明 |
 |----|------|------|
-| FR-REDIR-1 | 路由 | `GET /{slug}`；`/api/**`、`/app/**`、`/assets/**`、`/health` 為保留前綴 |
+| FR-REDIR-1 | 路由 | `GET /{slug}`；`/api/**`、`/app/**`、`/assets/**`、`/docs`、`/health`、`/healthz` 與 `/metrics` 為保留路徑 |
 | FR-REDIR-2 | 轉址類型 | 支援 301 / 302（預設）/ 307 / 308 |
 | FR-REDIR-3 | 點擊記錄 | 非同步（`tokio::spawn`）寫入 `clicks` 與 `url_daily_stats`，不阻塞轉址 |
 | FR-REDIR-4 | 使用者代理分析 | 解析 device_type / browser / os；機器人（bot UA）標記 `is_bot = 1` |
@@ -785,6 +786,8 @@ SQLite 的 `NOCASE` 只折疊 ASCII 字母，`nocase` 則會折疊所有文字�
 | `URLET_UNLOCK_TTL_MINUTES` | `30` | 短網址解鎖 Cookie 有效期（分鐘） |
 | `URLET_LOG` | `info` | `tracing` 過濾器 |
 | `URLET_LOG_FORMAT` | `compact` | `compact` \| `json` |
+| `URLET_METRICS_ENABLED` | `false` | 啟用選用的 Prometheus 抓取端點 `GET /metrics`（`false` 時回傳 `404`，啟用時不受 `Host` 限制） |
+| `URLET_METRICS_TOKEN` | — | `GET /metrics` 的選用 Bearer 權杖（`Authorization: Bearer <token>`）；以常數時間比對且不會出現在日誌中 |
 | `URLET_DEFAULT_SLUG_LENGTH` | 讀取設定表 | 覆寫自動 Slug 長度（4–16） |
 | `URLET_CAPTCHA_PROVIDER` | `none` | 防機器人驗證供應商：`none` \| `turnstile` \| `recaptcha`；非空時覆蓋 `captcha_provider` |
 | `URLET_CAPTCHA_SITE_KEY` | — | 供應商 site key；非空時覆蓋 `captcha_site_key` |
