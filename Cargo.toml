@@ -59,6 +59,9 @@ time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 jiff = "0.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+# On-demand gzip decompression for the pre-compressed Scalar bundle; already in
+# the dependency graph via `png` with default features.
+flate2 = "1"
 thiserror = "1"
 
 [dev-dependencies]

@@ -420,3 +420,106 @@ async fn a_body_the_extractor_cannot_parse_uses_the_error_envelope() {
         );
     }
 }
+
+fn get_scalar(accept_encoding: Option<&str>) -> Request<Body> {
+    let mut builder = Request::builder()
+        .method("GET")
+        .uri("/assets/scalar.js")
+        .header(header::HOST, "localhost:8080");
+    if let Some(value) = accept_encoding {
+        builder = builder.header(header::ACCEPT_ENCODING, value);
+    }
+    builder.body(Body::empty()).expect("request")
+}
+
+#[tokio::test]
+async fn scalar_js_serves_precompressed_gzip_when_accepted() {
+    use std::io::Read;
+
+    let app = TestApp::spawn().await;
+
+    for accept in ["gzip", "br, GZIP;q=0.8", "deflate, gzip"] {
+        let response = app.send(get_scalar(Some(accept))).await;
+        assert_eq!(response.status, StatusCode::OK, "accept={accept}");
+        assert_eq!(
+            response.header("content-type").as_deref(),
+            Some("application/javascript; charset=utf-8"),
+            "accept={accept}"
+        );
+        assert_eq!(
+            response.header("content-encoding").as_deref(),
+            Some("gzip"),
+            "accept={accept}"
+        );
+        assert_eq!(
+            response.header("vary").as_deref(),
+            Some("Accept-Encoding"),
+            "accept={accept}"
+        );
+        assert_eq!(
+            response.header("cache-control").as_deref(),
+            Some("public, max-age=3600"),
+            "accept={accept}"
+        );
+
+        let mut decoder = flate2::read::GzDecoder::new(response.bytes.as_slice());
+        let mut js = String::new();
+        decoder
+            .read_to_string(&mut js)
+            .expect("gzip body decompresses to valid UTF-8 JS");
+        assert!(
+            js.contains("Scalar"),
+            "decompressed bundle should contain Scalar"
+        );
+    }
+}
+
+#[tokio::test]
+async fn scalar_js_decompresses_when_gzip_is_not_accepted() {
+    use std::io::Read;
+
+    let app = TestApp::spawn().await;
+
+    let gzipped = app.send(get_scalar(Some("gzip"))).await;
+    assert_eq!(gzipped.status, StatusCode::OK);
+    let mut decoder = flate2::read::GzDecoder::new(gzipped.bytes.as_slice());
+    let mut expected = Vec::new();
+    decoder.read_to_end(&mut expected).expect("decompress gzip");
+
+    for accept in [
+        None,
+        Some("identity"),
+        Some("gzip;q=0"),
+        Some("gzip; q=0.0"),
+        Some("gzip;q=0.00"),
+        Some("gzip;q=0.000"),
+        Some("br, deflate"),
+    ] {
+        let response = app.send(get_scalar(accept)).await;
+        assert_eq!(response.status, StatusCode::OK, "accept={accept:?}");
+        assert_eq!(
+            response.header("content-type").as_deref(),
+            Some("application/javascript; charset=utf-8"),
+            "accept={accept:?}"
+        );
+        assert_eq!(
+            response.header("content-encoding"),
+            None,
+            "accept={accept:?}"
+        );
+        assert_eq!(
+            response.header("vary").as_deref(),
+            Some("Accept-Encoding"),
+            "accept={accept:?}"
+        );
+        assert_eq!(
+            response.header("cache-control").as_deref(),
+            Some("public, max-age=3600"),
+            "accept={accept:?}"
+        );
+        assert_eq!(
+            response.bytes, expected,
+            "plain body should match decompressed gzip body for accept={accept:?}"
+        );
+    }
+}
