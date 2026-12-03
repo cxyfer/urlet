@@ -926,7 +926,6 @@ Revision 1.9 additions (PostgreSQL backend):
 | Team collaboration / shared workspaces | `users.group_id` already groups accounts; a `url_members` table can extend ownership from `urls.user_id` to a group or team |
 | Password reset / email verification | `users.email_verified_at`; a `password_resets` table can be added |
 | GeoIP country analytics | `clicks.country_code` already exists; only a resolver is missing |
-| Click export / CSV | The full `clicks` column set + indexes |
 | Audit compliance | `audit_logs.metadata` keeps the full JSON context |
 | SQLite → PostgreSQL copy | Both schemas are column-for-column equal (§6.6), so a `urlet copy-db` command could stream every table in dependency order and advance the identities |
 | Several instances on one PostgreSQL | Write transactions and aggregate-guarded writes are already serialised in the database (FR-DB-6); rate limiters, caches and uploaded themes would have to move out of process memory and the local filesystem |

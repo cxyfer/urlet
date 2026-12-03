@@ -1,12 +1,15 @@
 //! CSV and JSON export for a user's short links and per-link click records.
 //!
 //! Rows are fetched in keyset-paginated batches (`id > $after_id ORDER BY id ASC LIMIT $limit`)
-//! so only one batch of database rows and tag lookups is held in memory at a time, and encoded
-//! directly into the output buffer without extra crate dependencies.
+//! and streamed into `axum::body::Body::from_stream` over a bounded channel so memory usage
+//! stays bounded to a handful of batches regardless of total row count.
 
 use std::borrow::Cow;
 
+use axum::body::Body;
 use serde::Serialize;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 
 use crate::db::clicks::{self, Click};
 use crate::db::urls::{self, Url};
@@ -16,6 +19,11 @@ use crate::state::AppState;
 
 /// Number of rows fetched per database round-trip.
 pub const BATCH_SIZE: i64 = 500;
+
+/// Maximum number of encoded batch chunks buffered between the DB producer and HTTP writer.
+const STREAM_CHANNEL_CAPACITY: usize = 4;
+
+type StreamChunk = std::result::Result<Vec<u8>, std::io::Error>;
 
 /// Supported export wire formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,12 +140,15 @@ impl From<&Click> for ClickExportRow {
 
 /// Neutralize spreadsheet formula injection on user-controlled text fields.
 ///
-/// If the value (after trimming leading ASCII spaces) begins with `=`, `+`,
-/// `-`, `@`, `\t`, or `\r`, prefix with a single quote `'` before RFC 4180
-/// quoting.
+/// If the value starts with `\t` or `\r`, or (after trimming leading whitespace)
+/// begins with `=`, `+`, `-`, `@`, `\t`, or `\r`, prefix with a single quote `'`
+/// before RFC 4180 quoting.
 pub fn neutralize_formula(value: &str) -> Cow<'_, str> {
-    let trimmed = value.trim_start_matches(' ');
-    if trimmed.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+    if value.starts_with(['\t', '\r'])
+        || value
+            .trim_start()
+            .starts_with(['=', '+', '-', '@', '\t', '\r'])
+    {
         let mut safe = String::with_capacity(value.len() + 1);
         safe.push('\'');
         safe.push_str(value);
@@ -198,12 +209,30 @@ const URLS_CSV_HEADER: &[u8] = b"id,domain,slug,short_url,target_url,title,tags,
 const CLICKS_CSV_HEADER: &[u8] =
     b"id,clicked_at,referrer_host,country_code,device_type,browser,os,is_bot,is_unique,password_protected\r\n";
 
-/// Export all non-deleted links owned by `user_id` in the requested format.
-pub async fn export_urls(state: &AppState, user_id: i64, format: ExportFormat) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    match format {
-        ExportFormat::Csv => out.extend_from_slice(URLS_CSV_HEADER),
-        ExportFormat::Json => out.push(b'['),
+/// Stream all non-deleted links owned by `user_id` in bounded batches.
+pub fn stream_urls(state: AppState, user_id: i64, format: ExportFormat) -> Body {
+    let (tx, rx) = mpsc::channel::<StreamChunk>(STREAM_CHANNEL_CAPACITY);
+    tokio::spawn(async move {
+        if let Err(err) = produce_urls(&state, user_id, format, &tx).await {
+            tracing::warn!(user_id, error = %err, "link export stream aborted");
+            let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
+        }
+    });
+    Body::from_stream(ReceiverStream::new(rx))
+}
+
+async fn produce_urls(
+    state: &AppState,
+    user_id: i64,
+    format: ExportFormat,
+    tx: &mpsc::Sender<StreamChunk>,
+) -> Result<()> {
+    let header = match format {
+        ExportFormat::Csv => URLS_CSV_HEADER.to_vec(),
+        ExportFormat::Json => vec![b'['],
+    };
+    if tx.send(Ok(header)).await.is_err() {
+        return Ok(());
     }
 
     let mut after_id = 0_i64;
@@ -216,6 +245,7 @@ pub async fn export_urls(state: &AppState, user_id: i64, format: ExportFormat) -
         }
         let ids: Vec<i64> = batch.iter().map(|row| row.id).collect();
         let mut tag_map = tags::for_urls(&state.db, &ids).await?;
+        let mut chunk = Vec::new();
 
         for url in &batch {
             after_id = url.id;
@@ -232,16 +262,20 @@ pub async fn export_urls(state: &AppState, user_id: i64, format: ExportFormat) -
                 tag_names,
             );
             match format {
-                ExportFormat::Csv => encode_url_csv_row(&mut out, &row),
+                ExportFormat::Csv => encode_url_csv_row(&mut chunk, &row),
                 ExportFormat::Json => {
                     if !first_json {
-                        out.push(b',');
+                        chunk.push(b',');
                     }
                     first_json = false;
-                    serde_json::to_writer(&mut out, &row)
+                    serde_json::to_writer(&mut chunk, &row)
                         .map_err(|err| AppError::internal(format!("json export failed: {err}")))?;
                 }
             }
+        }
+
+        if tx.send(Ok(chunk)).await.is_err() {
+            return Ok(());
         }
 
         if (batch.len() as i64) < BATCH_SIZE {
@@ -250,17 +284,35 @@ pub async fn export_urls(state: &AppState, user_id: i64, format: ExportFormat) -
     }
 
     if format == ExportFormat::Json {
-        out.push(b']');
+        let _ = tx.send(Ok(vec![b']'])).await;
     }
-    Ok(out)
+    Ok(())
 }
 
-/// Export all click records for a single link in the requested format.
-pub async fn export_clicks(pool: &Pool, url_id: i64, format: ExportFormat) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    match format {
-        ExportFormat::Csv => out.extend_from_slice(CLICKS_CSV_HEADER),
-        ExportFormat::Json => out.push(b'['),
+/// Stream all click records for a single link in bounded batches.
+pub fn stream_clicks(pool: Pool, url_id: i64, format: ExportFormat) -> Body {
+    let (tx, rx) = mpsc::channel::<StreamChunk>(STREAM_CHANNEL_CAPACITY);
+    tokio::spawn(async move {
+        if let Err(err) = produce_clicks(&pool, url_id, format, &tx).await {
+            tracing::warn!(url_id, error = %err, "click export stream aborted");
+            let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
+        }
+    });
+    Body::from_stream(ReceiverStream::new(rx))
+}
+
+async fn produce_clicks(
+    pool: &Pool,
+    url_id: i64,
+    format: ExportFormat,
+    tx: &mpsc::Sender<StreamChunk>,
+) -> Result<()> {
+    let header = match format {
+        ExportFormat::Csv => CLICKS_CSV_HEADER.to_vec(),
+        ExportFormat::Json => vec![b'['],
+    };
+    if tx.send(Ok(header)).await.is_err() {
+        return Ok(());
     }
 
     let mut after_id = 0_i64;
@@ -271,21 +323,26 @@ pub async fn export_clicks(pool: &Pool, url_id: i64, format: ExportFormat) -> Re
         if batch.is_empty() {
             break;
         }
+        let mut chunk = Vec::new();
 
         for click in &batch {
             after_id = click.id;
             let row = ClickExportRow::from(click);
             match format {
-                ExportFormat::Csv => encode_click_csv_row(&mut out, &row),
+                ExportFormat::Csv => encode_click_csv_row(&mut chunk, &row),
                 ExportFormat::Json => {
                     if !first_json {
-                        out.push(b',');
+                        chunk.push(b',');
                     }
                     first_json = false;
-                    serde_json::to_writer(&mut out, &row)
+                    serde_json::to_writer(&mut chunk, &row)
                         .map_err(|err| AppError::internal(format!("json export failed: {err}")))?;
                 }
             }
+        }
+
+        if tx.send(Ok(chunk)).await.is_err() {
+            return Ok(());
         }
 
         if (batch.len() as i64) < BATCH_SIZE {
@@ -294,9 +351,9 @@ pub async fn export_clicks(pool: &Pool, url_id: i64, format: ExportFormat) -> Re
     }
 
     if format == ExportFormat::Json {
-        out.push(b']');
+        let _ = tx.send(Ok(vec![b']'])).await;
     }
-    Ok(out)
+    Ok(())
 }
 
 fn encode_url_csv_row(out: &mut Vec<u8>, row: &UrlExportRow) {
@@ -414,6 +471,7 @@ mod tests {
         assert_eq!(encode_field("\t1+1", true), "'\t1+1");
         assert_eq!(encode_field("\r1+1", true), "\"'\r1+1\"");
         assert_eq!(encode_field("   =SUM(A1)", true), "'   =SUM(A1)");
+        assert_eq!(encode_field("\n=SUM(A1)", true), "\"'\n=SUM(A1)\"");
         assert_eq!(
             encode_field("=HYPERLINK(\"https://evil.example\",\"click\")", true),
             "\"'=HYPERLINK(\"\"https://evil.example\"\",\"\"click\"\")\""

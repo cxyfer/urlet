@@ -26,8 +26,8 @@ pub async fn export_urls(
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
     let format = ExportFormat::parse(query.format.as_deref())?;
-    let body = export::export_urls(&state, user.id, format).await?;
     let filename = format!("urlet-urls.{}", format.extension());
+    let body = export::stream_urls(state, user.id, format);
     download_response(body, format, &filename)
 }
 
@@ -42,14 +42,14 @@ pub async fn export_clicks(
     let url = urls::find_owned(&state.db, id, user.id)
         .await?
         .ok_or_else(|| ApiError(AppError::not_found()))?;
-    let body = export::export_clicks(&state.db, url.id, format).await?;
     let slug = export::safe_filename_slug(&url.slug, url.id);
     let filename = format!("urlet-clicks-{slug}.{}", format.extension());
+    let body = export::stream_clicks(state.db.clone(), url.id, format);
     download_response(body, format, &filename)
 }
 
 fn download_response(
-    body: Vec<u8>,
+    body: Body,
     format: ExportFormat,
     filename: &str,
 ) -> Result<Response, ApiError> {
@@ -68,6 +68,6 @@ fn download_response(
         )
         .header(header::CONTENT_DISPOSITION, disposition_value)
         .header(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))
-        .body(Body::from(body))
+        .body(body)
         .map_err(|err| ApiError(AppError::internal(format!("export response failed: {err}"))))
 }

@@ -926,7 +926,6 @@ v1.6 新增項目：
 | 團隊協作 / 共享工作區 | `users.group_id` 已能將帳號分組；可新增 `url_members` 把 `urls.user_id` 的所有權擴充到群組或團隊 |
 | 密碼重設 / Email 驗證 | `users.email_verified_at`、可新增 `password_resets` |
 | GeoIP 國家統計 | `clicks.country_code` 已存在，只需加入解析器 |
-| 點擊明細匯出 / CSV | `clicks` 完整欄位 + 索引 |
 | 稽核合規 | `audit_logs.metadata` JSON 保留完整上下文 |
 | SQLite → PostgreSQL 複製 | 兩邊 schema 逐欄相同（§6.6），因此 `urlet copy-db` 指令可依相依順序串流每張資料表並推進 identity |
 | 多個執行個體共用 PostgreSQL | 寫入交易與受彙總保護的寫入已在資料庫內序列化（FR-DB-6）；速率限制器、快取與上傳主題則需移出程序記憶體與本機檔案系統 |
