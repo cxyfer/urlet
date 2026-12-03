@@ -174,13 +174,14 @@ impl Metrics {
         let _ = writeln!(out, "# TYPE urlet_redirect_duration_seconds histogram");
         let mut cumulative = 0u64;
         for ((label, _), bucket) in REDIRECT_BUCKETS.iter().zip(self.redirect_buckets.iter()) {
-            cumulative += bucket.load(Ordering::Relaxed);
+            cumulative = cumulative.saturating_add(bucket.load(Ordering::Relaxed));
             let _ = writeln!(
                 out,
                 "urlet_redirect_duration_seconds_bucket{{le=\"{label}\"}} {cumulative}"
             );
         }
-        cumulative += self.redirect_bucket_overflow.load(Ordering::Relaxed);
+        cumulative =
+            cumulative.saturating_add(self.redirect_bucket_overflow.load(Ordering::Relaxed));
         let _ = writeln!(
             out,
             "urlet_redirect_duration_seconds_bucket{{le=\"+Inf\"}} {cumulative}"

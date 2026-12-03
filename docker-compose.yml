@@ -59,6 +59,8 @@ services:
       URLET_DEFAULT_SLUG_LENGTH: ${URLET_DEFAULT_SLUG_LENGTH:-}
       URLET_LOG: ${URLET_LOG:-info}
       URLET_LOG_FORMAT: ${URLET_LOG_FORMAT:-compact}
+      URLET_METRICS_ENABLED: ${URLET_METRICS_ENABLED:-false}
+      URLET_METRICS_TOKEN: ${URLET_METRICS_TOKEN:-}
 
     volumes:
       - urlet-data:/data
