@@ -693,6 +693,8 @@ SQLite 的 `NOCASE` 只折疊 ASCII 字母，`nocase` 則會折疊所有文字�
 | POST | `/api/v1/urls/{id}/preview/image` | multipart `image` 上傳（PNG/JPEG/GIF/WebP，≤ 2 MiB，≤ 4096 × 4096）→ 預覽 |
 | GET | `/api/v1/urls/{id}/stats?days=30` | 每日趨勢 + 維度分佈 + 摘要 |
 | GET | `/api/v1/urls/{id}/clicks?page=1` | 點擊明細（分頁） |
+| GET | `/api/v1/urls/export?format=csv\|json` | 匯出已登入使用者的全部未刪除短網址（預設 `json`；`Cache-Control: no-store`；CSV 會中和試算表公式前綴） |
+| GET | `/api/v1/urls/{id}/clicks/export?format=csv\|json` | 匯出單一自有短網址的全部點擊紀錄（預設 `json`；非自有或已刪除回 `404`；`Cache-Control: no-store`） |
 
 連結配額用盡、群組開關封鎖了送入的欄位，或轉址方式不符合群組政策時，回 403 `forbidden` 並附說明訊息。`PATCH` 時省略欄位代表維持原值，清除被封鎖的欄位則可接受；新開啟被封鎖的功能會被拒絕。非空的連結密碼一律視為新值，因此在密碼被封鎖時會被拒絕（FR-GROUP-3）。轉址方式政策會拒絕新的 `redirect_mode`（或 `PATCH` 時切換到被封鎖的模式），但允許維持目前模式與清除中轉頁文案。
 

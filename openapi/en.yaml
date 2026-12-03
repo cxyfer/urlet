@@ -378,6 +378,53 @@ paths:
         '500':
           $ref: 'components.yaml#/responses/InternalError'
 
+  /api/v1/urls/export:
+    get:
+      tags: [Short links]
+      summary: Export the authenticated user's short links
+      description: >-
+        Downloads all non-deleted short links owned by the authenticated account as CSV or JSON.
+        Password hashes are never included. CSV text fields are neutralized against spreadsheet
+        formula injection.
+      operationId: exportUrls
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: Export format (`json` or `csv`). Defaults to `json`.
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
+            example: csv
+      responses:
+        '200':
+          description: Exported short links attachment.
+          headers:
+            Content-Disposition:
+              description: Attachment filename (`urlet-urls.csv` or `urlet-urls.json`).
+              schema:
+                type: string
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'components.yaml#/schemas/UrlExportRow'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: 'components.yaml#/responses/BadRequest'
+        '401':
+          $ref: 'components.yaml#/responses/Unauthorized'
+        '500':
+          $ref: 'components.yaml#/responses/InternalError'
+
   /api/v1/urls/{id}:
     get:
       tags: [Short links]
@@ -569,6 +616,63 @@ paths:
             application/json:
               schema:
                 $ref: 'components.yaml#/schemas/ClickList'
+        '401':
+          $ref: 'components.yaml#/responses/Unauthorized'
+        '404':
+          $ref: 'components.yaml#/responses/NotFound'
+        '500':
+          $ref: 'components.yaml#/responses/InternalError'
+
+  /api/v1/urls/{id}/clicks/export:
+    get:
+      tags: [Short links]
+      summary: Export the clicks of a short link
+      description: >-
+        Downloads all recorded clicks of one short link owned by the authenticated account as CSV
+        or JSON. IP addresses and visitor hashes are never included. CSV text fields are
+        neutralized against spreadsheet formula injection.
+      operationId: exportUrlClicks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Numeric id of the short link.
+          schema:
+            type: integer
+            format: int64
+            example: 42
+        - name: format
+          in: query
+          required: false
+          description: Export format (`json` or `csv`). Defaults to `json`.
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
+            example: csv
+      responses:
+        '200':
+          description: Exported click records attachment.
+          headers:
+            Content-Disposition:
+              description: Attachment filename (`urlet-clicks-<slug>.csv` or `.json`).
+              schema:
+                type: string
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'components.yaml#/schemas/ClickExportRow'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: 'components.yaml#/responses/BadRequest'
         '401':
           $ref: 'components.yaml#/responses/Unauthorized'
         '404':

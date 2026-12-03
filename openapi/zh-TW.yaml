@@ -365,6 +365,52 @@ paths:
         '500':
           $ref: 'components.yaml#/responses/InternalError'
 
+  /api/v1/urls/export:
+    get:
+      tags: [短網址]
+      summary: 匯出自己的短網址
+      description: >-
+        以 CSV 或 JSON 下載已認證帳號擁有的所有未刪除短網址。絕不包含密碼雜湊，CSV
+        文字欄位會中和試算表公式注入。
+      operationId: exportUrls
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: 匯出格式（`json` 或 `csv`），預設為 `json`。
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
+            example: csv
+      responses:
+        '200':
+          description: 短網址匯出附件。
+          headers:
+            Content-Disposition:
+              description: 附件檔名（`urlet-urls.csv` 或 `urlet-urls.json`）。
+              schema:
+                type: string
+            Cache-Control:
+              description: 一律為 `no-store`。
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'components.yaml#/schemas/UrlExportRow'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: 'components.yaml#/responses/BadRequest'
+        '401':
+          $ref: 'components.yaml#/responses/Unauthorized'
+        '500':
+          $ref: 'components.yaml#/responses/InternalError'
+
   /api/v1/urls/{id}:
     get:
       tags: [短網址]
@@ -549,6 +595,62 @@ paths:
             application/json:
               schema:
                 $ref: 'components.yaml#/schemas/ClickList'
+        '401':
+          $ref: 'components.yaml#/responses/Unauthorized'
+        '404':
+          $ref: 'components.yaml#/responses/NotFound'
+        '500':
+          $ref: 'components.yaml#/responses/InternalError'
+
+  /api/v1/urls/{id}/clicks/export:
+    get:
+      tags: [短網址]
+      summary: 匯出短網址的點擊紀錄
+      description: >-
+        以 CSV 或 JSON 下載已認證帳號所擁有單一短網址的全部點擊紀錄。絕不包含 IP 位址與
+        visitor 雜湊，CSV 文字欄位會中和試算表公式注入。
+      operationId: exportUrlClicks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 短網址的數值 id。
+          schema:
+            type: integer
+            format: int64
+            example: 42
+        - name: format
+          in: query
+          required: false
+          description: 匯出格式（`json` 或 `csv`），預設為 `json`。
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
+            example: csv
+      responses:
+        '200':
+          description: 點擊紀錄匯出附件。
+          headers:
+            Content-Disposition:
+              description: 附件檔名（`urlet-clicks-<slug>.csv` 或 `.json`）。
+              schema:
+                type: string
+            Cache-Control:
+              description: 一律為 `no-store`。
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'components.yaml#/schemas/ClickExportRow'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: 'components.yaml#/responses/BadRequest'
         '401':
           $ref: 'components.yaml#/responses/Unauthorized'
         '404':

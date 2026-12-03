@@ -640,6 +640,27 @@ pub async fn list_for_user(
     .await
 }
 
+/// Fetch a batch of live links owned by one user, ordered by `id ASC` for
+/// keyset pagination.
+pub async fn list_for_user_after_id(
+    pool: &Pool,
+    user_id: i64,
+    after_id: i64,
+    limit: i64,
+) -> Result<Vec<Url>, sqlx::Error> {
+    sqlx::query_as::<_, Url>(&format!(
+        "{SELECT}
+         WHERE user_id = $1 AND deleted_at IS NULL AND id > $2
+         ORDER BY id ASC
+         LIMIT $3"
+    ))
+    .bind(user_id)
+    .bind(after_id)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
 /// Count links owned by one user.
 pub async fn count_for_user_filtered(
     pool: &Pool,

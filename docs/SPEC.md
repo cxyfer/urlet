@@ -693,6 +693,8 @@ Registration assigns the default group; a supplied invite code is validated even
 | POST | `/api/v1/urls/{id}/preview/image` | Multipart `image` upload (PNG/JPEG/GIF/WebP, ≤ 2 MiB, ≤ 4096 × 4096) → the preview |
 | GET | `/api/v1/urls/{id}/stats?days=30` | Daily trend + dimension breakdown + summary |
 | GET | `/api/v1/urls/{id}/clicks?page=1` | Click details (paginated) |
+| GET | `/api/v1/urls/export?format=csv\|json` | Export all non-deleted links of the signed-in user (`json` default; `Cache-Control: no-store`; CSV neutralizes spreadsheet formula prefixes) |
+| GET | `/api/v1/urls/{id}/clicks/export?format=csv\|json` | Export all click records of one owned link (`json` default; `404` for non-owned/deleted links; `Cache-Control: no-store`) |
 
 A link quota exhaustion, a group toggle that blocks a submitted field, or a redirect mode outside the group policy returns 403 `forbidden` with a descriptive message. On `PATCH`, omitting a field keeps its current value and clearing a blocked field is accepted; switching a blocked feature on is refused. A non-empty link password is always a new value, so it is refused while passwords are blocked (FR-GROUP-3).
 

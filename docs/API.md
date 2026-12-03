@@ -249,6 +249,14 @@ Partial update. A field that is **absent** stays unchanged. An explicit `null` c
 { "items": [ { "clicked_at": "...", "referrer_host": "news.example.com", "country_code": null, "device_type": "Desktop", "browser": "Chrome", "os": "Windows", "is_bot": false, "is_unique": true, "password_protected": false } ], "page": 1, "per_page": 20, "total": 42, "total_pages": 3 }
 ```
 
+### `GET /api/v1/urls/export?format=json`
+
+`200` → downloads all non-deleted short links owned by the authenticated user as JSON (`application/json; charset=utf-8`, `urlet-urls.json`) or RFC 4180 CSV (`text/csv; charset=utf-8`, `urlet-urls.csv`), with `Content-Disposition: attachment` and `Cache-Control: no-store`. Omitting `format` defaults to `json`; any value other than `csv` or `json` returns `400`. Password hashes are never included; tags are exported as a JSON array or semicolon-separated CSV column, and user-controlled CSV text fields starting with `=`, `+`, `-`, `@`, `\t`, or `\r` (after leading ASCII spaces) are prefixed with `'` to neutralize spreadsheet formula injection.
+
+### `GET /api/v1/urls/{id}/clicks/export?format=json`
+
+`200` → downloads all recorded clicks for a single link owned by the authenticated user as JSON or RFC 4180 CSV (`urlet-clicks-<slug>.json` / `.csv`), with `Content-Disposition: attachment` and `Cache-Control: no-store`. Returns `404` when the link does not exist, is soft-deleted, or belongs to another user, and `400` for an unsupported `format`. IP addresses and visitor hashes are never included, and CSV text fields apply the same formula-injection neutralization.
+
 ### `UrlDto`
 
 ```json

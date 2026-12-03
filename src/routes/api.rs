@@ -4,8 +4,8 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 
 use crate::routes::{
-    api_admin, api_auth, api_domains, api_invites, api_not_found, api_public, api_stats, api_tags,
-    api_tokens, api_urls, public_urls,
+    api_admin, api_auth, api_domains, api_export, api_invites, api_not_found, api_public,
+    api_stats, api_tags, api_tokens, api_urls, public_urls,
 };
 use crate::state::AppState;
 
@@ -23,6 +23,7 @@ pub fn router() -> Router<AppState> {
         .route("/auth/sessions/{id}", delete(api_auth::revoke_session))
         // short links
         .route("/urls", get(api_urls::list).post(api_urls::create))
+        .route("/urls/export", get(api_export::export_urls))
         .route(
             "/urls/{id}",
             get(api_urls::get)
@@ -31,6 +32,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/urls/{id}/stats", get(api_stats::stats))
         .route("/urls/{id}/clicks", get(api_stats::clicks_log))
+        .route("/urls/{id}/clicks/export", get(api_export::export_clicks))
         // active domains available to the signed-in user
         .route("/domains", get(api_domains::list))
         // the signed-in member's own invite codes

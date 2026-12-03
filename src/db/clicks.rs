@@ -201,6 +201,28 @@ pub async fn recent_for_url(
     .await
 }
 
+/// Fetch a batch of clicks for one link, ordered by `id ASC` for keyset pagination.
+pub async fn list_for_url_after_id(
+    pool: &Pool,
+    url_id: i64,
+    after_id: i64,
+    limit: i64,
+) -> Result<Vec<Click>, sqlx::Error> {
+    sqlx::query_as::<_, Click>(
+        "SELECT id, url_id, clicked_at, ip_hash, visitor_hash, user_agent, referrer, referrer_host,
+                country_code, device_type, browser, os, is_bot, is_unique, password_protected
+         FROM clicks
+         WHERE url_id = $1 AND id > $2
+         ORDER BY id ASC
+         LIMIT $3",
+    )
+    .bind(url_id)
+    .bind(after_id)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
 /// Number of click rows for a link.
 pub async fn count_for_url(pool: &Pool, url_id: i64) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT COUNT(*) FROM clicks WHERE url_id = $1")
