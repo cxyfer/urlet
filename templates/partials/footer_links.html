@@ -1,0 +1,5 @@
+{# Administrator-configured custom footer links, shared by every theme's footer.
+   Askama auto-escapes both href and label text; URLs are validated to http(s) on write. #}
+{% for link in self.footer_links() %}
+<a class="footer-link footer-custom" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>
+{% endfor %}

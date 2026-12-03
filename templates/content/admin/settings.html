@@ -5,28 +5,24 @@
         <h1 class="page-title">{{ lang.t("admin.settings.heading") }}</h1>
     </div>
     <div class="page-head-side">
-        <span class="page-note" aria-hidden="true">CFG · 01 / 04</span>
+        <span class="page-note" aria-hidden="true">CFG · 01 / 05</span>
     </div>
 </div>
 
 <div class="settings-layout">
     <aside class="settings-rail">
-        <span class="rail-title" aria-hidden="true">01 / 04</span>
+        <span class="rail-title" aria-hidden="true">01 / 05</span>
         <a href="#settings-general"><span class="rail-index" aria-hidden="true">01</span>{{ lang.t("admin.settings.heading") }}</a>
-        <a href="#settings-protection"><span class="rail-index" aria-hidden="true">02</span>{{ lang.t("admin.settings.bot_protection") }}</a>
-        <a href="#settings-public"><span class="rail-index" aria-hidden="true">03</span>{{ lang.t("admin.settings.public_shortener") }}</a>
-        <a href="#settings-cleaning"><span class="rail-index" aria-hidden="true">04</span>{{ lang.t("admin.settings.url_cleaning") }}</a>
+        <a href="#settings-branding"><span class="rail-index" aria-hidden="true">02</span>{{ lang.t("admin.settings.branding") }}</a>
+        <a href="#settings-protection"><span class="rail-index" aria-hidden="true">03</span>{{ lang.t("admin.settings.bot_protection") }}</a>
+        <a href="#settings-public"><span class="rail-index" aria-hidden="true">04</span>{{ lang.t("admin.settings.public_shortener") }}</a>
+        <a href="#settings-cleaning"><span class="rail-index" aria-hidden="true">05</span>{{ lang.t("admin.settings.url_cleaning") }}</a>
     </aside>
 
     <form method="post" action="/app/admin/settings" class="settings-form">
         <section class="panel settings-block" id="settings-general">
             <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>01</span>
             <div class="form-grid mt">
-                <div class="field">
-                    <label class="label" for="site_name">{{ lang.t("admin.settings.site_name") }}</label>
-                    <input class="input" type="text" id="site_name" name="site_name"
-                           value="{{ values.site_name }}" maxlength="60" required>
-                </div>
                 <div class="field">
                     <label class="label" for="registration_mode">{{ lang.t("admin.settings.registration_mode") }}</label>
                     <select class="select" id="registration_mode" name="registration_mode">
@@ -113,8 +109,45 @@
             </div>
         </section>
 
-        <section class="panel settings-block" id="settings-protection">
+        <section class="panel settings-block" id="settings-branding">
             <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>02</span>
+            <h2>{{ lang.t("admin.settings.branding") }}</h2>
+            <div class="rule-lime" aria-hidden="true"></div>
+            <p class="hint mt">{{ lang.t("admin.settings.branding_hint") }}</p>
+
+            <div class="form-grid mt">
+                <div class="field">
+                    <label class="label" for="site_name">{{ lang.t("admin.settings.site_name") }}</label>
+                    <input class="input" type="text" id="site_name" name="site_name"
+                           value="{{ values.site_name }}" maxlength="60" placeholder="urlet"
+                           aria-describedby="site-name-hint">
+                    <span class="hint" id="site-name-hint">{{ lang.t("admin.settings.site_name_hint") }}</span>
+                </div>
+                <div class="field">
+                    <label class="label" for="site_tagline">{{ lang.t("admin.settings.site_tagline") }}</label>
+                    <input class="input" type="text" id="site_tagline" name="site_tagline"
+                           value="{{ values.site_tagline }}" maxlength="160"
+                           aria-describedby="site-tagline-hint">
+                    <span class="hint" id="site-tagline-hint">{{ lang.t("admin.settings.site_tagline_hint") }}</span>
+                </div>
+            </div>
+
+            <div class="field mt">
+                <label class="label" for="footer_links">{{ lang.t("admin.settings.footer_links") }}</label>
+                <textarea class="textarea" id="footer_links" name="footer_links"
+                          rows="5" maxlength="4096" spellcheck="false" autocapitalize="off"
+                          placeholder="Privacy | https://example.com/privacy"
+                          aria-describedby="footer-links-hint{% if values.footer_links_error %} footer-links-error{% endif %}"
+                          {% if values.footer_links_error %}aria-invalid="true"{% endif %}>{{ values.footer_links }}</textarea>
+                <span class="hint" id="footer-links-hint">{{ lang.t("admin.settings.footer_links_hint") }}</span>
+                {% if values.footer_links_error %}
+                <p class="alert alert-error" id="footer-links-error" role="alert">{{ lang.t("admin.settings.footer_links_error") }}</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="panel settings-block" id="settings-protection">
+            <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>03</span>
             <h2>{{ lang.t("admin.settings.bot_protection") }}</h2>
             <div class="rule-lime" aria-hidden="true"></div>
             <p class="hint mt">{{ lang.t("admin.settings.bot_protection_hint") }}</p>
@@ -176,7 +209,7 @@
         </section>
 
         <section class="panel settings-block" id="settings-public">
-            <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>03</span>
+            <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>04</span>
             <h2>{{ lang.t("admin.settings.public_shortener") }}</h2>
             <div class="rule-lime" aria-hidden="true"></div>
             <p class="hint mt">{{ lang.t("admin.settings.public_shortener_hint") }}</p>
@@ -304,7 +337,7 @@
         </section>
 
         <section class="panel settings-block" id="settings-cleaning">
-            <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>04</span>
+            <span class="kicker" aria-hidden="true"><span class="kicker-dot"></span>05</span>
             <h2>{{ lang.t("admin.settings.url_cleaning") }}</h2>
             <div class="rule-lime" aria-hidden="true"></div>
             <p class="hint mt">{{ lang.t("admin.settings.url_cleaning_hint") }}</p>

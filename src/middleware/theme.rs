@@ -14,6 +14,7 @@ use axum::response::Response;
 
 use crate::i18n;
 use crate::middleware::auth::{authenticate, Authenticated};
+use crate::services::branding;
 use crate::services::cookies;
 use crate::services::settings::ThemeSwitching;
 use crate::services::theme::{self, COOKIE_NAME, PREVIEW_COOKIE_NAME};
@@ -63,7 +64,11 @@ pub async fn theme(State(state): State<AppState>, request: Request, next: Next) 
             .themes
             .view(lang, requested.as_deref())
             .with_can_switch(false);
-        return theme::scope(view, next.run(request)).await;
+        return branding::scope(
+            state.settings.branding(),
+            theme::scope(view, next.run(request)),
+        )
+        .await;
     }
 
     // The theme policy needs the account. Resolve authentication once and put
@@ -112,7 +117,11 @@ pub async fn theme(State(state): State<AppState>, request: Request, next: Next) 
 
     // HTML responses depend on the Cookie header, but only in the same way the
     // language does. `locale` already merges `Cookie` into `Vary` for HTML.
-    theme::scope(view, next.run(request)).await
+    branding::scope(
+        state.settings.branding(),
+        theme::scope(view, next.run(request)),
+    )
+    .await
 }
 
 #[cfg(test)]

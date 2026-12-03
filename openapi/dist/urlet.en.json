@@ -2750,7 +2750,7 @@
           "Administration"
         ],
         "summary": "Get the instance settings",
-        "description": "Returns the current settings as a flat string map, including `theme_switching` and the bot verification keys. The captcha secret key is write-only and never returned in plaintext.",
+        "description": "Returns the current settings as a flat string map, including `site_name`, `site_tagline`, `footer_links`, `theme_switching` and the bot verification keys. The captcha secret key is write-only and never returned in plaintext.",
         "operationId": "getAdminSettings",
         "responses": {
           "200": {
@@ -2765,6 +2765,8 @@
                   },
                   "example": {
                     "site_name": "urlet",
+                    "site_tagline": "",
+                    "footer_links": "",
                     "registration_mode": "invite"
                   }
                 }
@@ -2801,6 +2803,8 @@
                 },
                 "example": {
                   "site_name": "urlet",
+                  "site_tagline": "Fast links for the team",
+                  "footer_links": "Privacy | https://example.com/privacy",
                   "registration_mode": "invite"
                 }
               }
@@ -2820,6 +2824,8 @@
                   },
                   "example": {
                     "site_name": "urlet",
+                    "site_tagline": "Fast links for the team",
+                    "footer_links": "Privacy | https://example.com/privacy",
                     "registration_mode": "invite"
                   }
                 }

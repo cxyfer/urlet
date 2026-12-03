@@ -801,6 +801,9 @@ themed_page!(settings_templates, SettingsPageView, SettingsPage,
 #[derive(Debug, Clone, Default)]
 pub struct SettingsValues {
     pub site_name: String,
+    pub site_tagline: String,
+    pub footer_links: String,
+    pub footer_links_error: bool,
     pub registration_mode: String,
     pub default_slug_length: i64,
     pub max_urls_per_user: i64,
@@ -1228,6 +1231,11 @@ pub struct DeleteGroupForm {
 #[derive(Debug, Deserialize)]
 pub struct SettingsForm {
     pub site_name: String,
+    /// Optional so forms rendered before site branding existed preserve existing values.
+    #[serde(default)]
+    pub site_tagline: Option<String>,
+    #[serde(default)]
+    pub footer_links: Option<String>,
     pub registration_mode: String,
     pub default_slug_length: String,
     pub max_urls_per_user: String,
@@ -2499,6 +2507,28 @@ pub async fn update_settings(
     };
 
     // 規則錯誤時保留輸入，讓管理員可以直接修正；所有設定維持原值。
+    if let Some(links) = payload.footer_links.as_deref() {
+        if crate::services::branding::parse_and_validate_footer_links(links).is_err() {
+            let mut values = settings_values(&state);
+            values.site_name = payload.site_name;
+            if let Some(tagline) = payload.site_tagline {
+                values.site_tagline = tagline;
+            }
+            values.footer_links = links.to_string();
+            values.footer_links_error = true;
+            values.captcha_state = captcha_state(&state.settings, i18n::current());
+            return render(
+                SettingsPage {
+                    section: "settings",
+                    site_name: state.settings.site_name(),
+                    chrome: Chrome::new(&state, &current.user, "admin", None),
+                    values,
+                    lang: i18n::current(),
+                },
+                StatusCode::UNPROCESSABLE_ENTITY,
+            );
+        }
+    }
     if let Some(rules) = payload.url_cleaning_rules.as_deref() {
         if crate::services::url_cleaning::parse_rules(rules).is_err() {
             let mut values = settings_values(&state);
@@ -2546,6 +2576,12 @@ pub async fn update_settings(
         ),
     ];
 
+    if let Some(value) = payload.site_tagline {
+        values.push(("site_tagline".to_string(), value));
+    }
+    if let Some(value) = payload.footer_links {
+        values.push(("footer_links".to_string(), value));
+    }
     if let Some(value) = payload.max_api_tokens_per_user {
         values.push(("max_api_tokens_per_user".to_string(), value));
     }
@@ -3401,7 +3437,10 @@ pub fn settings_values(state: &AppState) -> SettingsValues {
     let settings = &state.settings;
     let local = jiff::Timestamp::now().to_zoned(state.config.timezone.clone());
     SettingsValues {
-        site_name: settings.site_name(),
+        site_name: settings.site_name_raw(),
+        site_tagline: settings.site_tagline().unwrap_or_default(),
+        footer_links: settings.footer_links_raw(),
+        footer_links_error: false,
         registration_mode: settings.registration_mode().as_str().to_string(),
         default_slug_length: settings.default_slug_length() as i64,
         max_urls_per_user: settings.max_urls_per_user(),

@@ -75,6 +75,12 @@ macro_rules! themed_page {
                         $crate::REPOSITORY
                     }
 
+                    /// Administrator-configured custom footer links for the
+                    /// current request, read from the task-local branding snapshot.
+                    pub fn footer_links(&self) -> Vec<$crate::services::branding::FooterLink> {
+                        $crate::services::branding::current_footer_links()
+                    }
+
                     /// Stylesheet of the request theme.
                     pub fn theme_css_url(&self) -> String {
                         $crate::services::theme::current_css_url()

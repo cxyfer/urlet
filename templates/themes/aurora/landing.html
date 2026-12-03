@@ -49,7 +49,7 @@
                 <span class="mono">/ {{ year }}</span>
             </p>
             <div class="hero-word"><h1>{{ site_name }}</h1></div>
-            <p class="hero-tagline">{{ lang.t("landing.tagline") }}</p>
+            <p class="hero-tagline">{% match site_tagline %}{% when Some with (tagline) %}{{ tagline }}{% when None %}{{ lang.t("landing.tagline") }}{% endmatch %}</p>
             <p class="hero-sub">{{ lang.t("landing.subtitle") }}</p>
             <div class="hero-cta">
                 {% if signed_in %}

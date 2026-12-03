@@ -959,5 +959,16 @@
   "dashboard.table.stats": "統計",
   "flash.err.preview_not_saved": "連結設定已儲存，但 SNS 預覽沒有儲存。請確認後再儲存一次。",
   "export.csv": "匯出 CSV",
-  "export.json": "匯出 JSON"
+  "export.json": "匯出 JSON",
+  "admin.settings.branding": "站台品牌",
+  "admin.settings.branding_hint": "自訂顯示於所有主題的站台名稱、首頁標語與頁尾連結。",
+  "admin.settings.site_name_hint": "顯示於頁面標題與導覽列。留空時使用預設值（urlet），上限 60 字元。",
+  "admin.settings.site_tagline": "首頁標語",
+  "admin.settings.site_tagline_hint": "顯示於首頁站台名稱下方。留空時使用預設的在地化標語，上限 160 字元。",
+  "admin.settings.footer_links": "頁尾連結",
+  "admin.settings.footer_links_hint": "每行一筆，格式為 標籤 | https://example.com。最多 10 筆；標籤上限 40 字元，僅允許 http/https 網址且上限 300 字元。",
+  "admin.settings.footer_links_error": "頁尾連結未儲存。請每行填寫「標籤 | https://...」（最多 10 筆，僅允許 http/https 網址）。",
+  "flash.err.site_name": "站台名稱上限 60 字元，且不可包含控制字元。",
+  "flash.err.site_tagline": "首頁標語上限 160 字元，且不可包含控制字元。",
+  "flash.err.footer_links": "頁尾連結未儲存。請每行填寫「標籤 | https://...」（最多 10 筆，僅允許 http/https 網址）。"
 }

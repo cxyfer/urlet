@@ -620,8 +620,9 @@ The v1.1 changes add settings **keys** only; because `settings` is a key-value t
 
 - SNS images: `preview_image_policy=both`; accepted values are `none`, `url`, `upload`, `both`.
 - URL cleanup: `url_cleaning_enabled=false`, `url_cleaning_rules=` (empty); startup seeds absent keys and preserves existing values.
+- Site branding: `site_name=urlet` (empty renders `urlet`, max 60 chars, no control characters), `site_tagline=` (empty renders the localised landing tagline, max 160 chars, no control characters), `footer_links=` (up to 10 `Label | URL` lines, labels up to 40 chars, `http`/`https` URLs with a host up to 300 chars); startup seeds absent keys and preserves existing values.
 
-- `settings`: `site_name=urlet`, `registration_mode=open`, `default_slug_length=7`, `max_urls_per_user=1000`, `default_redirect_type=302`, `analytics_enabled=true`, `click_retention_days=0`.
+- `settings`: `site_name=urlet`, `site_tagline=` (empty), `footer_links=` (empty), `registration_mode=open`, `default_slug_length=7`, `max_urls_per_user=1000`, `default_redirect_type=302`, `analytics_enabled=true`, `click_retention_days=0`.
 - `settings` (v1.1 captcha keys): `captcha_provider=none`, `captcha_site_key=` (empty), `captcha_secret_key=` (empty), `captcha_on_register=false`, `captcha_on_login=false`, `captcha_on_create=false`, `captcha_allowed_hostnames=` (empty). A non-empty environment variable overrides the stored value (FR-BOT-2).
 - `settings` (v1.2 key): `max_api_tokens_per_user=20` (the site-wide token quota; `0` = unlimited). Because it defaults to 20 rather than 0, an account that already holds more than 20 usable tokens cannot create another one until it revokes some; existing tokens are never revoked by the upgrade.
 - `settings` (v1.2 invite quota, `0006_group_invite_quotas.sql`): `max_invites_per_period=0` (`0` = unlimited) and `invite_period=month` (`day`, `week` or `month`; the calendar period for invite codes that are not pinned to a group).

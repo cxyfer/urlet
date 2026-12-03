@@ -959,5 +959,16 @@
   "dashboard.table.stats": "Stats",
   "flash.err.preview_not_saved": "The link settings were saved, but the SNS preview was not. Check it and save again.",
   "export.csv": "Export CSV",
-  "export.json": "Export JSON"
+  "export.json": "Export JSON",
+  "admin.settings.branding": "Site branding",
+  "admin.settings.branding_hint": "Customise the instance name, landing page tagline and footer links shown across all themes.",
+  "admin.settings.site_name_hint": "Shown in page titles and navigation. Leave blank to use the default (urlet); up to 60 characters.",
+  "admin.settings.site_tagline": "Landing tagline",
+  "admin.settings.site_tagline_hint": "Shown under the site name on the landing page. Leave blank to use the default localised tagline; up to 160 characters.",
+  "admin.settings.footer_links": "Footer links",
+  "admin.settings.footer_links_hint": "One link per line in the format Label | https://example.com. Up to 10 links; labels up to 40 characters and http/https URLs up to 300 characters.",
+  "admin.settings.footer_links_error": "Footer links were not saved. Use one 'Label | https://...' entry per line (max 10 links, http/https URLs only).",
+  "flash.err.site_name": "Site name must be at most 60 characters and cannot contain control characters.",
+  "flash.err.site_tagline": "Landing tagline must be at most 160 characters and cannot contain control characters.",
+  "flash.err.footer_links": "Footer links were not saved. Use one 'Label | https://...' entry per line (max 10 links, http/https URLs only)."
 }

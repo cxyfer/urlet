@@ -621,8 +621,9 @@ v1.1 的變更只新增 `settings` 的 key；由於 `settings` 為 key-value 表
 
 - SNS 圖片：`preview_image_policy=both`；允許值為 `none`、`url`、`upload`、`both`。
 - 網址清理：`url_cleaning_enabled=false`、`url_cleaning_rules=`（空白）；啟動時只補入缺少的鍵並保留現值。
+- 站台品牌：`site_name=urlet`（空白時顯示 `urlet`，上限 60 字元且不可含控制字元）、`site_tagline=`（空白時顯示在地化首頁標語，上限 160 字元且不可含控制字元）、`footer_links=`（最多 10 行 `標籤 | 網址`，標籤上限 40 字元、僅允許含主機的 `http`/`https` 網址且上限 300 字元）；啟動時只補入缺少的鍵並保留現值。
 
-- `settings`：`site_name=urlet`、`registration_mode=open`、`default_slug_length=7`、`max_urls_per_user=1000`、`default_redirect_type=302`、`analytics_enabled=true`、`click_retention_days=0`。
+- `settings`：`site_name=urlet`、`site_tagline=`（空白）、`footer_links=`（空白）、`registration_mode=open`、`default_slug_length=7`、`max_urls_per_user=1000`、`default_redirect_type=302`、`analytics_enabled=true`、`click_retention_days=0`。
 - `settings`（v1.1 驗證碼 key）：`captcha_provider=none`、`captcha_site_key=`（空）、`captcha_secret_key=`（空）、`captcha_on_register=false`、`captcha_on_login=false`、`captcha_on_create=false`、`captcha_allowed_hostnames=`（空）。非空的環境變數會覆蓋表中值（FR-BOT-2）。
 - `settings`（v1.2 新 key）：`max_api_tokens_per_user=20`（全站 Token 配額；`0` = 無上限）。由於預設為 20 而非 0，升級後若帳號已持有超過 20 個可用 Token，必須先撤銷部分 Token 才能再新增；升級不會主動撤銷任何既有 Token。
 - `settings`（v1.2 邀請碼配額，`0006_group_invite_quotas.sql`）：`max_invites_per_period=0`（`0` = 無上限）、`invite_period=month`（`day`、`week` 或 `month`；未綁定群組的邀請碼所使用的自然週期）。
