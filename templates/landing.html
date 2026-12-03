@@ -61,7 +61,7 @@
                 <span>{{ lang.t("landing.hero.chip") }}</span>
             </span>
             <h1>{{ site_name }}<span class="hero-dot" aria-hidden="true"></span></h1>
-            <p class="landing-tagline">{{ lang.t("landing.tagline") }}</p>
+            <p class="landing-tagline">{% match site_tagline %}{% when Some with (tagline) %}{{ tagline }}{% when None %}{{ lang.t("landing.tagline") }}{% endmatch %}</p>
             <p class="landing-subtitle">{{ lang.t("landing.subtitle") }}</p>
             <div class="landing-cta">
                 {% if signed_in %}

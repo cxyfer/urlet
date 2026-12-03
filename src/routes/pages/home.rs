@@ -68,6 +68,7 @@ pub struct ShortenView {
 #[derive(Debug)]
 pub struct LandingPage {
     pub site_name: String,
+    pub site_tagline: Option<String>,
     pub lang: Lang,
     /// `true` when the visitor already holds a session.
     pub signed_in: bool,
@@ -219,8 +220,10 @@ pub(crate) async fn render_landing(
 
     let clock_mode = state.settings.landing_clock();
     let public_zone = crate::services::clock::landing_zone(clock_mode, &state.config.timezone);
+    let branding = state.settings.branding();
     let page = LandingPage {
-        site_name: state.settings.site_name(),
+        site_name: branding.site_name,
+        site_tagline: branding.site_tagline,
         lang: i18n::current(),
         signed_in,
         email,

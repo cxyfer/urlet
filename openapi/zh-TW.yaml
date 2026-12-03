@@ -1849,8 +1849,8 @@ paths:
       tags: [管理]
       summary: 取得實例設定
       description: >-
-        以扁平的字串對照表回傳目前設定，包含 `theme_switching` 與防機器人驗證的 key。captcha
-        secret key 為唯寫，永不回傳明文。
+        以扁平的字串對照表回傳目前設定，包含 `site_name`、`site_tagline`、`footer_links`、
+        `theme_switching` 與防機器人驗證的 key。captcha secret key 為唯寫，永不回傳明文。
       operationId: getAdminSettings
       responses:
         '200':
@@ -1864,6 +1864,8 @@ paths:
                   type: string
                 example:
                   site_name: urlet
+                  site_tagline: ''
+                  footer_links: ''
                   registration_mode: invite
         '401':
           $ref: 'components.yaml#/responses/Unauthorized'
@@ -1889,6 +1891,8 @@ paths:
                 type: string
               example:
                 site_name: urlet
+                site_tagline: 團隊專用的短網址服務
+                footer_links: "隱私政策 | https://example.com/privacy"
                 registration_mode: invite
       responses:
         '200':
@@ -1902,6 +1906,8 @@ paths:
                   type: string
                 example:
                   site_name: urlet
+                  site_tagline: 團隊專用的短網址服務
+                  footer_links: "隱私政策 | https://example.com/privacy"
                   registration_mode: invite
         '401':
           $ref: 'components.yaml#/responses/Unauthorized'

@@ -80,7 +80,7 @@
                 <p class="hero-issue" aria-hidden="true">№ 01 · {{ year }}</p>
                 <h1>{{ site_name }}</h1>
                 <div class="rule-diamond" aria-hidden="true"></div>
-                <p class="landing-tagline">{{ lang.t("landing.tagline") }}</p>
+                <p class="landing-tagline">{% match site_tagline %}{% when Some with (tagline) %}{{ tagline }}{% when None %}{{ lang.t("landing.tagline") }}{% endmatch %}</p>
                 <p class="landing-sub">{{ lang.t("landing.subtitle") }}</p>
                 <div class="landing-cta">
                     {% if signed_in %}
@@ -205,6 +205,7 @@
 <footer class="landing-footer">
     <a class="brand" href="/">{{ site_name }}<span>.</span></a>
     <p>{{ lang.t("footer.tagline") }}</p>
+    {% include "partials/footer_links.html" %}
     {% include "partials/api_docs_link.html" %}
     {% include "partials/repo_link.html" %}
     <span class="footer-glyphs" aria-hidden="true">◆ ◆ ◆</span>

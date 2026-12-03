@@ -943,5 +943,16 @@
   "dashboard.table.stats": "统计",
   "flash.err.preview_not_saved": "链接设置已保存，但 SNS 预览没有保存。请确认后再保存一次。",
   "export.csv": "导出 CSV",
-  "export.json": "导出 JSON"
+  "export.json": "导出 JSON",
+  "admin.settings.branding": "站点品牌",
+  "admin.settings.branding_hint": "自定义显示于所有主题的站点名称、首页标语和页脚链接。",
+  "admin.settings.site_name_hint": "显示于页面标题和导航栏。留空时使用默认值（urlet），上限 60 字符。",
+  "admin.settings.site_tagline": "首页标语",
+  "admin.settings.site_tagline_hint": "显示于首页站点名称下方。留空时使用默认的本地化标语，上限 160 字符。",
+  "admin.settings.footer_links": "页脚链接",
+  "admin.settings.footer_links_hint": "每行一条，格式为 标签 | https://example.com。最多 10 条；标签上限 40 字符，仅允许 http/https 网址且上限 300 字符。",
+  "admin.settings.footer_links_error": "页脚链接未保存。请每行填写「标签 | https://...」（最多 10 条，仅允许 http/https 网址）。",
+  "flash.err.site_name": "站点名称上限 60 字符，且不可包含控制字符。",
+  "flash.err.site_tagline": "首页标语上限 160 字符，且不可包含控制字符。",
+  "flash.err.footer_links": "页脚链接未保存。请每行填写「标签 | https://...」（最多 10 条，仅允许 http/https 网址）。"
 }

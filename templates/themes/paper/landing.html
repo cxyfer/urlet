@@ -50,7 +50,7 @@
                     <span class="hero-issue-num" aria-hidden="true">№ 01</span>
                 </p>
                 <h1>{{ site_name }}</h1>
-                <p class="hero-tagline">{{ lang.t("landing.tagline") }}</p>
+                <p class="hero-tagline">{% match site_tagline %}{% when Some with (tagline) %}{{ tagline }}{% when None %}{{ lang.t("landing.tagline") }}{% endmatch %}</p>
             </div>
             <div class="hero-side">
                 <p class="hero-sub">{{ lang.t("landing.subtitle") }}</p>

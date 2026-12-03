@@ -84,6 +84,8 @@ impl PreviewImagePolicy {
 /// Settings keys that administrators may change through the API.
 pub const EDITABLE_KEYS: &[&str] = &[
     "site_name",
+    "site_tagline",
+    "footer_links",
     "registration_mode",
     "default_slug_length",
     "max_urls_per_user",
@@ -434,7 +436,53 @@ impl Settings {
     pub fn site_name(&self) -> String {
         self.raw("site_name")
             .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "urlet".into())
+            .unwrap_or_else(|| crate::services::branding::DEFAULT_SITE_NAME.into())
+    }
+
+    /// Raw stored `site_name` value, used by the admin settings form so an
+    /// intentionally cleared field renders blank rather than forcing `"urlet"`.
+    pub fn site_name_raw(&self) -> String {
+        self.raw("site_name").unwrap_or_default()
+    }
+
+    /// Custom landing tagline, or `None` when the localized default should render.
+    pub fn site_tagline(&self) -> Option<String> {
+        self.raw("site_tagline")
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    }
+
+    /// Raw stored `footer_links` text (`Label | URL`, one per line).
+    pub fn footer_links_raw(&self) -> String {
+        self.raw("footer_links").unwrap_or_default()
+    }
+
+    /// Snapshot of all branding settings read under one lock (zero DB queries).
+    pub fn branding(&self) -> crate::services::branding::SiteBranding {
+        let Ok(values) = self.values.read() else {
+            return crate::services::branding::SiteBranding::default();
+        };
+        let site_name = values
+            .get("site_name")
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .unwrap_or(crate::services::branding::DEFAULT_SITE_NAME)
+            .to_string();
+        let site_tagline = values
+            .get("site_tagline")
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let footer_links = values
+            .get("footer_links")
+            .map(String::as_str)
+            .and_then(|raw| crate::services::branding::parse_and_validate_footer_links(raw).ok())
+            .unwrap_or_default();
+        crate::services::branding::SiteBranding {
+            site_name,
+            site_tagline,
+            footer_links,
+        }
     }
 
     pub fn registration_mode(&self) -> RegistrationMode {
@@ -746,15 +794,18 @@ fn validate_value(key: &str, value: &str) -> Result<String> {
         super::url_cleaning::parse_rules(value)?;
         return Ok(value.trim().to_string());
     }
+    if key == "site_name" {
+        return super::branding::validate_site_name(value);
+    }
+    if key == "site_tagline" {
+        return super::branding::validate_site_tagline(value);
+    }
+    if key == "footer_links" {
+        return super::branding::normalize_footer_links(value);
+    }
     let value = value.trim();
     let invalid = |message: &str| AppError::validation("value", message.to_string());
     match key {
-        "site_name" => {
-            if value.is_empty() || value.chars().count() > 60 {
-                return Err(invalid("site name must be 1-60 characters"));
-            }
-            Ok(value.to_string())
-        }
         "registration_mode" => match RegistrationMode::parse(value) {
             mode @ (RegistrationMode::Open
             | RegistrationMode::Invite
@@ -1020,7 +1071,16 @@ mod tests {
             "false"
         );
         assert!(validate_value("unknown_key", "x").is_err());
-        assert!(validate_value("site_name", "").is_err());
+        assert_eq!(validate_value("site_name", "").expect("ok"), "");
+        assert_eq!(
+            validate_value("site_tagline", " Fast links ").expect("ok"),
+            "Fast links"
+        );
+        assert_eq!(
+            validate_value("footer_links", "Docs | https://example.com/docs").expect("ok"),
+            "Docs | https://example.com/docs"
+        );
+        assert!(validate_value("footer_links", "Bad | javascript:alert(1)").is_err());
         assert_eq!(validate_value("theme_switching", "all").expect("ok"), "all");
         assert_eq!(
             validate_value("theme_switching", "ADMIN").expect("ok"),
