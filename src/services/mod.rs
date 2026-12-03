@@ -17,6 +17,7 @@ pub mod invite_code;
 pub mod invite_quota;
 pub mod invites;
 pub mod limits;
+pub mod metrics;
 pub mod password;
 pub mod public_quota;
 pub mod public_urls;

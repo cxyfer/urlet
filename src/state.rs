@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 use crate::config::Config;
 use crate::services::click::ClickRecorder;
 use crate::services::domains::DomainRegistry;
+use crate::services::metrics::Metrics;
 use crate::services::ratelimit::Limiters;
 use crate::services::settings::Settings;
 use crate::services::theme::ThemeRegistry;
@@ -22,6 +23,8 @@ pub struct AppState {
     pub themes: Arc<ThemeRegistry>,
     /// In-memory rate limiters, one per purpose.
     pub limiters: Arc<Limiters>,
+    /// In-memory Prometheus metrics counters and histograms.
+    pub metrics: Arc<Metrics>,
     pub clicks: ClickRecorder,
     pub started_at: OffsetDateTime,
 }
@@ -46,6 +49,7 @@ impl AppState {
             domains,
             themes,
             limiters: Arc::new(Limiters::new()),
+            metrics: Arc::new(Metrics::new()),
             clicks,
             started_at: OffsetDateTime::now_utc(),
         }

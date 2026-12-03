@@ -149,7 +149,13 @@ pub async fn domain_gate(
 /// one therefore needs its own route in `server::build_router`: a path that
 /// falls through to the `/{slug}` handler would fail to extract `HostContext`
 /// and answer 500. `tests/multi_domain.rs` requests every entry to enforce it.
-pub const HOST_AGNOSTIC_PATHS: &[&str] = &["/health", "/healthz", "/favicon.ico", "/favicon.svg"];
+pub const HOST_AGNOSTIC_PATHS: &[&str] = &[
+    "/health",
+    "/healthz",
+    "/metrics",
+    "/favicon.ico",
+    "/favicon.svg",
+];
 
 /// Prefix of the embedded static assets, which are independent of the domain.
 ///
@@ -226,6 +232,7 @@ mod tests {
         for path in [
             "/health",
             "/healthz",
+            "/metrics",
             "/assets/app.css",
             "/favicon.ico",
             "/favicon.svg",

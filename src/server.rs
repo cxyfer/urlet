@@ -21,6 +21,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(routes::health::health))
         .route("/healthz", get(routes::health::health))
+        .route("/metrics", get(routes::metrics::metrics))
         .route("/assets/app.css", get(routes::assets::css))
         .route("/assets/app.js", get(routes::assets::js))
         .route("/assets/theme.js", get(routes::assets::theme_js))
@@ -82,6 +83,10 @@ pub fn build_router(state: AppState) -> Router {
             middleware::security::security_headers,
         ))
         .layer(axum::middleware::from_fn(middleware::request_id))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::http_metrics,
+        ))
         // Inside the locale layer so theme names can be translated, and inside
         // the auth extractors so a page can still decide whether to show the
         // picker. The task local is readable by error pages too.

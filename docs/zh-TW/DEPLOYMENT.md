@@ -133,6 +133,8 @@ URLET_TRUST_PROXY=true      # 只有在代理會覆寫 X-Real-IP 與 X-Forwarded
 | `URLET_CAPTCHA_ALLOWED_HOSTNAMES` | 空 | 供應商 `hostname` 回應中額外接受的主機名稱，以逗號分隔（最多 10 項）；`URLET_BASE_URL` 的主機名稱一律接受 |
 | `URLET_LOG` | `info` | tracing 過濾器，例如 `urlet=debug,tower=warn`。若有設定 `RUST_LOG`，它以 `RUST_LOG` 為準（程式會先嘗試 `EnvFilter::try_from_default_env`） |
 | `URLET_LOG_FORMAT` | `compact` | `compact` 或 `json` |
+| `URLET_METRICS_ENABLED` | `false` | 啟用選用的 Prometheus 抓取端點 `GET /metrics`（停用時回傳 `404`；啟用時不受 `Host` 限制） |
+| `URLET_METRICS_TOKEN` | 空 | 保護 `GET /metrics` 的選用 Bearer 權杖（`Authorization: Bearer <token>`）；以常數時間驗證且不會寫入日誌 |
 | `URLET_HEALTHCHECK_URL` | `http://127.0.0.1:<port>/health` | `urlet healthcheck` 的目標 |
 | `TZ` | 系統時區（映像內為 `UTC`） | 訪客日曆配額與首頁時鐘使用的伺服器時區，例如 `Asia/Taipei`；啟動時讀取。時鐘顯示於首頁底部有伺服器資訊條的設計（預設 Verdant 與以其為基礎的上傳主題）。`landing_clock=utc` 讓首頁不顯示伺服器時區；`off` 隱藏時鐘。Docker Compose 會轉傳（`TZ: ${TZ:-UTC}`）。訪客配額一律跟隨 `TZ` |
 
@@ -378,6 +380,7 @@ Traefik 會自行寫入 `X-Real-Ip`。在不信任連線位址的入口點（預
 - 日誌輸出到 stdout；`URLET_LOG_FORMAT=json` 可搭配 Loki/CloudWatch 之類的收集器
 - 每個請求都有 `x-request-id` 回應標頭，並以相同 id 寫入日誌
 - 管理後台 **Admin → Overview** 可看使用者數、短網址數、點擊總量、資料庫大小
+- Prometheus 指標（選用）：設為 `URLET_METRICS_ENABLED=true` 即可於 `GET /metrics` 以 Prometheus text exposition format 0.0.4 輸出指標（`urlet_redirects_total`、`urlet_redirect_duration_seconds`、`urlet_http_requests_total`、`urlet_uptime_seconds`、`urlet_db_up`、`urlet_urls_active`、`urlet_urls_total` 與 `urlet_users_total`）。此路徑不受 `Host` 標頭限制，方便內部抓取器直接連容器 IP 或服務名稱；可設定 `URLET_METRICS_TOKEN` 要求抓取請求帶上 `Authorization: Bearer <token>`（或在反向代理層封鎖外部存取 `/metrics`）。
 
 ## 12. 疑難排解
 

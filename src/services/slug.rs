@@ -20,6 +20,7 @@ pub const RESERVED: &[&str] = &[
     "docs",
     "health",
     "healthz",
+    "metrics",
     "favicon.ico",
     "favicon.svg",
     "robots.txt",
@@ -135,7 +136,15 @@ mod tests {
 
     #[test]
     fn rejects_reserved_paths_case_insensitively() {
-        for reserved in ["api", "APP", "Assets", "docs", "health", "favicon.ico"] {
+        for reserved in [
+            "api",
+            "APP",
+            "Assets",
+            "docs",
+            "health",
+            "metrics",
+            "favicon.ico",
+        ] {
             assert!(is_reserved(reserved), "{reserved} must be reserved");
             assert!(validate(reserved).is_err());
         }

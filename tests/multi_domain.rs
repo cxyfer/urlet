@@ -165,11 +165,15 @@ async fn every_host_agnostic_path_is_served_without_a_server_error() {
     let hosts = ["localhost:8080", "go.example.com", "unknown.example.com"];
 
     for path in HOST_AGNOSTIC_PATHS {
+        let expected = if *path == "/metrics" {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::OK
+        };
         for host in hosts {
             let response = app.get_with_host(path, host).await;
             assert_eq!(
-                response.status,
-                StatusCode::OK,
+                response.status, expected,
                 "{path} on {host}: {}",
                 response.body
             );

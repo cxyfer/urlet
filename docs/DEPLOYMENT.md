@@ -133,6 +133,8 @@ Section 10 has the Nginx and Traefik settings that make `URLET_TRUST_PROXY=true`
 | `URLET_CAPTCHA_ALLOWED_HOSTNAMES` | Empty | Extra hostnames accepted in the provider's `hostname` response, comma-separated (up to 10); the host of `URLET_BASE_URL` is always accepted |
 | `URLET_LOG` | `info` | tracing filter, for example `urlet=debug,tower=warn`. `RUST_LOG`, when set, takes precedence (the binary tries `EnvFilter::try_from_default_env` first) |
 | `URLET_LOG_FORMAT` | `compact` | `compact` or `json` |
+| `URLET_METRICS_ENABLED` | `false` | Enable the opt-in Prometheus scrape endpoint `GET /metrics` (returns `404` when disabled; host-agnostic when enabled) |
+| `URLET_METRICS_TOKEN` | Empty | Optional bearer token (`Authorization: Bearer <token>`) protecting `GET /metrics`; verified in constant time and redacted from logs |
 | `URLET_HEALTHCHECK_URL` | `http://127.0.0.1:<port>/health` | Target of `urlet healthcheck` |
 | `TZ` | OS timezone (`UTC` in the image) | Server process timezone for guest calendar quotas and the landing-page clock, for example `Asia/Taipei`; read at startup. The clock is shown in designs with a server information strip (default Verdant and uploaded themes based on it). `landing_clock=utc` keeps the landing page from displaying the server time zone; `off` hides the clock. Docker Compose forwards it (`TZ: ${TZ:-UTC}`). Guest quotas always follow `TZ` |
 
@@ -378,6 +380,7 @@ Any other proxy has to do the equivalent: set `X-Real-IP` to the address of the 
 - Logs go to stdout; `URLET_LOG_FORMAT=json` pairs well with a collector such as Loki or CloudWatch
 - Every request carries an `x-request-id` response header, and the same id is written to the log
 - **Admin → Overview** in the admin UI shows the user count, short link count, total clicks and database size
+- Prometheus metrics (opt-in): set `URLET_METRICS_ENABLED=true` to expose `GET /metrics` in Prometheus text exposition format 0.0.4 (`urlet_redirects_total`, `urlet_redirect_duration_seconds`, `urlet_http_requests_total`, `urlet_uptime_seconds`, `urlet_db_up`, `urlet_urls_active`, `urlet_urls_total`, and `urlet_users_total`). The route is host-agnostic so internal scrapers can hit the container IP or service name directly. Set `URLET_METRICS_TOKEN` to require `Authorization: Bearer <token>` on scrapes (or restrict `/metrics` at the reverse proxy).
 
 ## 12. Troubleshooting
 

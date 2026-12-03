@@ -727,6 +727,21 @@ pub async fn global_counts(pool: &Pool) -> Result<(i64, i64, i64), sqlx::Error> 
     Ok(row)
 }
 
+/// Global link counts for `/metrics`: `(total, active)` among non-deleted links.
+pub async fn metrics_counts(pool: &Pool) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as(
+        "SELECT COUNT(*),
+                CAST(COALESCE(SUM(CASE WHEN status = 'active'
+                    AND (expires_at IS NULL OR expires_at > $1)
+                    AND (max_clicks IS NULL OR click_count < max_clicks)
+                    THEN 1 ELSE 0 END), 0) AS BIGINT)
+         FROM urls WHERE deleted_at IS NULL",
+    )
+    .bind(time::now_iso())
+    .fetch_one(pool)
+    .await
+}
+
 /// `$3`, the escaped search pattern, matched ASCII-case-insensitively against
 /// slug, destination and title on either backend (SPEC §6.6).
 fn search_clause(dialect: crate::db::Dialect) -> String {
