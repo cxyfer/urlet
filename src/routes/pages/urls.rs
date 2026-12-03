@@ -1027,6 +1027,83 @@ pub async fn delete(
     })
 }
 
+/// `POST /app/urls/bulk` — apply a bulk action from the dashboard toolbar.
+pub async fn bulk(
+    State(state): State<AppState>,
+    client: ClientInfo,
+    MaybeUser(current): MaybeUser,
+    form: std::result::Result<Form<Vec<(String, String)>>, FormRejection>,
+) -> Result<Response, AppError> {
+    let Some(current) = current else {
+        return Ok(redirect_to_login(Some("/app")).into_response());
+    };
+    let Ok(Form(pairs)) = form else {
+        return Ok(redirect_err("/app", "invalid").into_response());
+    };
+
+    let mut ids = Vec::new();
+    let mut raw_action = String::new();
+    let mut tag: Option<String> = None;
+
+    for (key, value) in pairs {
+        match key.as_str() {
+            "ids" => {
+                let Ok(id) = value.trim().parse::<i64>() else {
+                    return Ok(redirect_err("/app", "invalid").into_response());
+                };
+                ids.push(id);
+            }
+            "action" => {
+                let trimmed = value.trim();
+                if !trimmed.is_empty() {
+                    raw_action = trimmed.to_string();
+                }
+            }
+            "tag" => {
+                tag = Some(value);
+            }
+            _ => {}
+        }
+    }
+
+    if ids.is_empty() {
+        return Ok(redirect_err("/app", "bulk_empty").into_response());
+    }
+
+    let Some(action) = crate::services::urls::BulkAction::parse(&raw_action) else {
+        return Ok(redirect_err("/app", "invalid").into_response());
+    };
+
+    if matches!(
+        action,
+        crate::services::urls::BulkAction::AddTag | crate::services::urls::BulkAction::RemoveTag
+    ) && tag.as_deref().map(str::trim).unwrap_or("").is_empty()
+    {
+        return Ok(redirect_err("/app", "bulk_tag_required").into_response());
+    }
+
+    let context = UrlContext {
+        pool: &state.db,
+        settings: &state.settings,
+        actor: &current.user,
+        ip_hash: client.ip_hash.as_deref(),
+    };
+
+    Ok(match context.bulk(action, &ids, tag.as_deref()).await {
+        Ok(outcome) => {
+            let code = match outcome.action {
+                crate::services::urls::BulkAction::Enable => "bulk_enabled",
+                crate::services::urls::BulkAction::Disable => "bulk_disabled",
+                crate::services::urls::BulkAction::Delete => "bulk_deleted",
+                crate::services::urls::BulkAction::AddTag => "bulk_tagged",
+                crate::services::urls::BulkAction::RemoveTag => "bulk_untagged",
+            };
+            redirect_ok("/app", code).into_response()
+        }
+        Err(err) => redirect_err("/app", error_code(&err)).into_response(),
+    })
+}
+
 /// `POST /app/urls/{id}/extend` — push the expiry out or raise the click limit
 /// without opening the full edit form.
 pub async fn extend(

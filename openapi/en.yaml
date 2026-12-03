@@ -425,6 +425,74 @@ paths:
         '500':
           $ref: 'components.yaml#/responses/InternalError'
 
+  /api/v1/urls/batch:
+    post:
+      tags: [Short links]
+      summary: Batch-create short links
+      description: >-
+        Creates between 1 and 100 short links sequentially using the same validation, quota,
+        group policy, domain policy, and audit rules as `POST /api/v1/urls`. Each item succeeds
+        or fails independently and is reported in `results`. `captcha_token` is only read for
+        a session-cookie call when bot verification is enabled for link creation; a Bearer
+        token call ignores it.
+      operationId: batchCreateUrls
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'components.yaml#/schemas/BatchCreatePayload'
+      responses:
+        '200':
+          description: Batch completed; inspect `results` for per-item outcomes.
+          content:
+            application/json:
+              schema:
+                $ref: 'components.yaml#/schemas/BatchCreateResponse'
+        '400':
+          $ref: 'components.yaml#/responses/BadRequest'
+        '401':
+          $ref: 'components.yaml#/responses/Unauthorized'
+        '429':
+          $ref: 'components.yaml#/responses/RateLimited'
+        '500':
+          $ref: 'components.yaml#/responses/InternalError'
+
+  /api/v1/urls/bulk:
+    post:
+      tags: [Short links]
+      summary: Bulk-update short links
+      description: >-
+        Applies one action (`enable`, `disable`, `delete`, `add_tag`, or `remove_tag`) across
+        between 1 and 100 link IDs owned by the authenticated user. IDs that do not belong to
+        the caller, are already deleted, or cannot accept the change (such as admin-locked
+        links on `enable` or links already at the 10-tag cap on `add_tag`) are silently counted
+        as `skipped` without disclosing whether they exist.
+      operationId: bulkUpdateUrls
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'components.yaml#/schemas/BulkPayload'
+      responses:
+        '200':
+          description: Bulk action finished.
+          content:
+            application/json:
+              schema:
+                $ref: 'components.yaml#/schemas/BulkResponse'
+        '400':
+          $ref: 'components.yaml#/responses/BadRequest'
+        '401':
+          $ref: 'components.yaml#/responses/Unauthorized'
+        '403':
+          $ref: 'components.yaml#/responses/Forbidden'
+        '422':
+          $ref: 'components.yaml#/responses/ValidationError'
+        '500':
+          $ref: 'components.yaml#/responses/InternalError'
+
   /api/v1/urls/{id}:
     get:
       tags: [Short links]

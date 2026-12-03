@@ -145,6 +145,27 @@ pub async fn set_for_url(pool: &Pool, url_id: i64, tag_ids: &[i64]) -> Result<()
     Ok(())
 }
 
+/// Attach one tag to a link. Returns `true` when the association was newly added.
+pub async fn add_to_url(pool: &Pool, url_id: i64, tag_id: i64) -> Result<bool, sqlx::Error> {
+    let result =
+        sqlx::query("INSERT INTO url_tags (url_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(url_id)
+            .bind(tag_id)
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Detach one tag from a link. Returns `true` when an association was removed.
+pub async fn remove_from_url(pool: &Pool, url_id: i64, tag_id: i64) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM url_tags WHERE url_id = $1 AND tag_id = $2")
+        .bind(url_id)
+        .bind(tag_id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Delete a tag owned by a user (the link association cascades).
 pub async fn delete(pool: &Pool, tag_id: i64, user_id: i64) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM tags WHERE id = $1 AND user_id = $2")

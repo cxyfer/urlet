@@ -4,7 +4,7 @@ use crate::routes::extract::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::db::urls::{AdminUrlFilter, UrlSort, UserUrlFilter};
 use crate::db::{tags, urls};
@@ -13,7 +13,7 @@ use crate::middleware::auth::{ClientInfo, CurrentUser};
 use crate::routes::dto::{double_option, Page, Pagination, UrlDto};
 use crate::routes::verify_captcha;
 use crate::services::captcha::CaptchaFlow;
-use crate::services::urls::{CreateInput, UpdateInput, UrlContext};
+use crate::services::urls::{BulkAction, CreateInput, UpdateInput, UrlContext, MAX_BATCH_ITEMS};
 use crate::state::AppState;
 
 /// Query parameters for `GET /api/v1/urls`.
@@ -89,6 +89,79 @@ pub struct CreatePayload {
     /// API token is exempt. Optional in the schema either way.
     #[serde(default)]
     pub captcha_token: Option<String>,
+}
+
+impl CreatePayload {
+    fn into_input(self) -> CreateInput {
+        CreateInput {
+            target_url: self.target_url,
+            domain: self.domain,
+            slug: self.slug,
+            title: self.title,
+            notes: self.notes,
+            tags: self.tags,
+            password: self.password,
+            expires_at: self.expires_at,
+            max_clicks: self.max_clicks,
+            redirect_type: self.redirect_type,
+            redirect_mode: self.redirect_mode,
+            splash_delay_seconds: self.splash_delay_seconds,
+            splash_title: self.splash_title,
+            splash_message: self.splash_message,
+        }
+    }
+}
+
+/// Body of `POST /api/v1/urls/batch`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BatchCreatePayload {
+    pub items: Vec<CreatePayload>,
+    /// Bot protection token for session-cookie callers; Bearer tokens are exempt.
+    #[serde(default)]
+    pub captcha_token: Option<String>,
+}
+
+/// Per-item error inside [`BatchItemResult`].
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchItemError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// Per-item outcome inside [`BatchCreateResponse`].
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchItemResult {
+    pub index: usize,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<UrlDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<BatchItemError>,
+}
+
+/// Response of `POST /api/v1/urls/batch`.
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchCreateResponse {
+    pub created: usize,
+    pub failed: usize,
+    pub results: Vec<BatchItemResult>,
+}
+
+/// Body of `POST /api/v1/urls/bulk`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkPayload {
+    pub action: String,
+    pub ids: Vec<i64>,
+    #[serde(default)]
+    pub tag: Option<String>,
+}
+
+/// Response of `POST /api/v1/urls/bulk`.
+#[derive(Debug, Clone, Serialize)]
+pub struct BulkResponse {
+    pub action: &'static str,
+    pub affected: usize,
+    pub skipped: usize,
 }
 
 /// Body of `PATCH /api/v1/urls/{id}`. Absent fields stay unchanged; explicit
@@ -210,27 +283,103 @@ pub async fn create(
     }
 
     let context = context(&state, &client, &user);
-    let url = context
-        .create(CreateInput {
-            target_url: payload.target_url,
-            domain: payload.domain,
-            slug: payload.slug,
-            title: payload.title,
-            notes: payload.notes,
-            tags: payload.tags,
-            password: payload.password,
-            expires_at: payload.expires_at,
-            max_clicks: payload.max_clicks,
-            redirect_type: payload.redirect_type,
-            redirect_mode: payload.redirect_mode,
-            splash_delay_seconds: payload.splash_delay_seconds,
-            splash_title: payload.splash_title,
-            splash_message: payload.splash_message,
-        })
-        .await?;
+    let url = context.create(payload.into_input()).await?;
 
     let dto = to_dto(&state, &url).await?;
     Ok((StatusCode::CREATED, Json(dto)).into_response())
+}
+
+/// `POST /api/v1/urls/batch` — create up to 100 short links sequentially.
+pub async fn batch_create(
+    State(state): State<AppState>,
+    client: ClientInfo,
+    CurrentUser { user, token_id, .. }: CurrentUser,
+    Json(payload): Json<BatchCreatePayload>,
+) -> Result<Json<BatchCreateResponse>, ApiError> {
+    state
+        .limiters
+        .create_url
+        .check(&user.id.to_string())
+        .map_err(|retry| ApiError(AppError::rate_limited(retry)))?;
+
+    if token_id.is_none() {
+        verify_captcha(
+            &state,
+            &client,
+            CaptchaFlow::Create,
+            payload.captcha_token.as_deref(),
+        )
+        .await?;
+    }
+
+    if payload.items.is_empty() || payload.items.len() > MAX_BATCH_ITEMS {
+        return Err(ApiError(AppError::bad_request(format!(
+            "items must contain between 1 and {MAX_BATCH_ITEMS} entries"
+        ))));
+    }
+
+    let context = context(&state, &client, &user);
+    let mut created = 0usize;
+    let mut failed = 0usize;
+    let mut results = Vec::with_capacity(payload.items.len());
+
+    for (index, item) in payload.items.into_iter().enumerate() {
+        match context.create(item.into_input()).await {
+            Ok(url) => {
+                let dto = to_dto(&state, &url).await?;
+                created += 1;
+                results.push(BatchItemResult {
+                    index,
+                    ok: true,
+                    url: Some(dto),
+                    error: None,
+                });
+            }
+            Err(err) => {
+                failed += 1;
+                results.push(BatchItemResult {
+                    index,
+                    ok: false,
+                    url: None,
+                    error: Some(BatchItemError {
+                        code: err.code(),
+                        message: err.message(),
+                    }),
+                });
+            }
+        }
+    }
+
+    Ok(Json(BatchCreateResponse {
+        created,
+        failed,
+        results,
+    }))
+}
+
+/// `POST /api/v1/urls/bulk` — apply one action across up to 100 owned links.
+pub async fn bulk(
+    State(state): State<AppState>,
+    client: ClientInfo,
+    CurrentUser { user, .. }: CurrentUser,
+    Json(payload): Json<BulkPayload>,
+) -> Result<Json<BulkResponse>, ApiError> {
+    let action = BulkAction::parse(&payload.action).ok_or_else(|| {
+        ApiError(AppError::bad_request(
+            "action must be one of enable, disable, delete, add_tag, remove_tag",
+        ))
+    })?;
+
+    let context = context(&state, &client, &user);
+    let outcome = context
+        .bulk(action, &payload.ids, payload.tag.as_deref())
+        .await?;
+
+    Ok(Json(BulkResponse {
+        action: outcome.action.as_str(),
+        affected: outcome.affected,
+        skipped: outcome.skipped,
+    }))
 }
 
 /// `GET /api/v1/urls/{id}`

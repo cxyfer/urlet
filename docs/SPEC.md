@@ -196,6 +196,8 @@ The v1.9 column is measured on the PostgreSQL branch in a GitHub Codespace, with
 | FR-URL-8 | Tags | Per-user tags with unique names (within a user); missing tags are created automatically when a link is created |
 | FR-URL-9 | Quota | The per-user link limit is the effective value of `max_urls_per_user`: the user's `user_groups.max_urls` when set, otherwise the site-wide setting (0 = unlimited; FR-GROUP-2) |
 | FR-URL-10 | Ownership isolation | Every `/api/v1/urls*` query is forced to `user_id = current_user`; another user's resource always returns 404 |
+| FR-URL-11 | Batch create | `POST /api/v1/urls/batch` accepts 1–100 items and creates each sequentially through the same validation, quota, group-policy, domain-policy, URL-cleaning, and audit pipeline as `POST /api/v1/urls`, returning per-item results (`created`, `failed`, `results`); session-cookie calls honour `captcha_on_create` while Bearer tokens are exempt |
+| FR-URL-12 | Bulk actions | `POST /api/v1/urls/bulk` and the dashboard form `POST /app/urls/bulk` apply `enable`, `disable`, `delete` (soft-delete), `add_tag`, or `remove_tag` across 1–100 deduplicated IDs owned by the caller; unowned, deleted, admin-locked (on `enable`), or tag-capped (on `add_tag`) IDs are silently counted as `skipped` without leaking existence; `add_tag` enforces the effective `allow_tags` toggle (`403`) |
 
 ### 4.3 Password Protection (FR-PWD)
 

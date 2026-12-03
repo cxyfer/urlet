@@ -26,8 +26,53 @@ pub const MAX_NOTES_LEN: usize = 1000;
 /// Reported when an owner tries to re-enable a link an administrator disabled.
 /// The web forms map this exact text to a localised message.
 pub const ADMIN_LOCKED: &str = "this link was disabled by an administrator and cannot be enabled";
+/// Maximum links accepted in one batch creation request.
+pub const MAX_BATCH_ITEMS: usize = 100;
+/// Maximum link IDs accepted in one bulk action request.
+pub const MAX_BULK_IDS: usize = 100;
 /// How often slug allocation retries on a collision (spec FR-URL-2).
 const SLUG_RETRIES: usize = 5;
+
+/// Operations supported by bulk link actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BulkAction {
+    Enable,
+    Disable,
+    Delete,
+    AddTag,
+    RemoveTag,
+}
+
+impl BulkAction {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "enable" => Some(Self::Enable),
+            "disable" => Some(Self::Disable),
+            "delete" => Some(Self::Delete),
+            "add_tag" => Some(Self::AddTag),
+            "remove_tag" => Some(Self::RemoveTag),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enable => "enable",
+            Self::Disable => "disable",
+            Self::Delete => "delete",
+            Self::AddTag => "add_tag",
+            Self::RemoveTag => "remove_tag",
+        }
+    }
+}
+
+/// Summary of a bulk action on existing links.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BulkOutcome {
+    pub action: BulkAction,
+    pub affected: usize,
+    pub skipped: usize,
+}
 
 /// Everything the link service needs from the request context.
 pub struct UrlContext<'a> {
@@ -725,6 +770,192 @@ impl UrlContext<'_> {
             .record(self.pool)
             .await;
         Ok(())
+    }
+
+    /// Apply a bulk action to a set of links owned by the current actor.
+    ///
+    /// IDs that do not exist, are already soft-deleted, belong to another user,
+    /// or cannot accept the change (such as an admin-locked link on `enable`, or
+    /// a link already at the tag cap on `add_tag`) are silently counted as
+    /// `skipped` so ownership is never leaked.
+    pub async fn bulk(
+        &self,
+        bulk_action: BulkAction,
+        ids: &[i64],
+        raw_tag: Option<&str>,
+    ) -> Result<BulkOutcome> {
+        if ids.is_empty() || ids.len() > MAX_BULK_IDS {
+            return Err(AppError::bad_request(format!(
+                "ids must contain between 1 and {MAX_BULK_IDS} entries"
+            )));
+        }
+
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        let unique_ids: Vec<i64> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
+
+        let tag_name = match bulk_action {
+            BulkAction::AddTag | BulkAction::RemoveTag => {
+                let raw = raw_tag
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| {
+                        AppError::bad_request("tag is required for add_tag and remove_tag")
+                    })?;
+                let normalized = normalize_tags(&[raw.to_string()])?;
+                let name = normalized.into_iter().next().ok_or_else(|| {
+                    AppError::bad_request("tag is required for add_tag and remove_tag")
+                })?;
+                Some(name)
+            }
+            BulkAction::Enable | BulkAction::Disable | BulkAction::Delete => None,
+        };
+
+        if bulk_action == BulkAction::AddTag {
+            let limits = limits::effective(self.pool, self.settings, self.actor).await?;
+            if !limits.allow_tags {
+                return Err(AppError::forbidden(blocked::TAGS));
+            }
+        }
+
+        let mut affected = 0usize;
+        let mut skipped = 0usize;
+
+        match bulk_action {
+            BulkAction::Enable => {
+                let changes = UrlUpdate {
+                    status: Some("active".to_string()),
+                    ..Default::default()
+                };
+                for &id in &unique_ids {
+                    let changed = urls::update(self.pool, id, Some(self.actor.id), &changes)
+                        .await
+                        .map_err(AppError::from)?;
+                    if changed > 0 {
+                        affected += 1;
+                    } else {
+                        skipped += 1;
+                    }
+                }
+            }
+            BulkAction::Disable => {
+                let changes = UrlUpdate {
+                    status: Some("disabled".to_string()),
+                    ..Default::default()
+                };
+                for &id in &unique_ids {
+                    let changed = urls::update(self.pool, id, Some(self.actor.id), &changes)
+                        .await
+                        .map_err(AppError::from)?;
+                    if changed > 0 {
+                        affected += 1;
+                    } else {
+                        skipped += 1;
+                    }
+                }
+            }
+            BulkAction::Delete => {
+                for &id in &unique_ids {
+                    let deleted = urls::soft_delete(self.pool, id, Some(self.actor.id))
+                        .await
+                        .map_err(AppError::from)?;
+                    if deleted {
+                        affected += 1;
+                    } else {
+                        skipped += 1;
+                    }
+                }
+            }
+            BulkAction::AddTag => {
+                let name = tag_name.as_deref().unwrap_or_default();
+                let lowered = name.to_lowercase();
+                let mut ensured_tag_id: Option<i64> = None;
+
+                for &id in &unique_ids {
+                    let Some(url) = urls::find_owned(self.pool, id, self.actor.id)
+                        .await
+                        .map_err(AppError::from)?
+                    else {
+                        skipped += 1;
+                        continue;
+                    };
+                    let existing = tags::for_url(self.pool, url.id)
+                        .await
+                        .map_err(AppError::from)?;
+                    if existing.len() >= MAX_TAGS
+                        || existing
+                            .iter()
+                            .any(|tag| tag.name.to_lowercase() == lowered)
+                    {
+                        skipped += 1;
+                        continue;
+                    }
+                    let tag_id = match ensured_tag_id {
+                        Some(tid) => tid,
+                        None => {
+                            let tid = tags::ensure(self.pool, self.actor.id, name)
+                                .await
+                                .map_err(AppError::from)?;
+                            ensured_tag_id = Some(tid);
+                            tid
+                        }
+                    };
+                    if tags::add_to_url(self.pool, url.id, tag_id)
+                        .await
+                        .map_err(AppError::from)?
+                    {
+                        affected += 1;
+                    } else {
+                        skipped += 1;
+                    }
+                }
+            }
+            BulkAction::RemoveTag => {
+                let name = tag_name.as_deref().unwrap_or_default();
+                let tag_row = tags::find_by_name(self.pool, self.actor.id, name)
+                    .await
+                    .map_err(AppError::from)?;
+                if let Some(tag_row) = tag_row {
+                    for &id in &unique_ids {
+                        let Some(url) = urls::find_owned(self.pool, id, self.actor.id)
+                            .await
+                            .map_err(AppError::from)?
+                        else {
+                            skipped += 1;
+                            continue;
+                        };
+                        if tags::remove_from_url(self.pool, url.id, tag_row.id)
+                            .await
+                            .map_err(AppError::from)?
+                        {
+                            affected += 1;
+                        } else {
+                            skipped += 1;
+                        }
+                    }
+                } else {
+                    skipped = unique_ids.len();
+                }
+            }
+        }
+
+        Audit::new(action::URL_BULK_UPDATED)
+            .actor(self.actor.id, &self.actor.role)
+            .metadata(serde_json::json!({
+                "action": bulk_action.as_str(),
+                "requested": unique_ids.len(),
+                "affected": affected,
+                "skipped": skipped,
+                "tag": tag_name,
+            }))
+            .ip_hash(self.ip_hash.map(str::to_string))
+            .record(self.pool)
+            .await;
+
+        Ok(BulkOutcome {
+            action: bulk_action,
+            affected,
+            skipped,
+        })
     }
 
     /// Load a link that must belong to the actor.

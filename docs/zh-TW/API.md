@@ -257,6 +257,42 @@ Session 會滑動：每次活動（最多每分鐘寫入一次）都會把 `expi
 
 `200` → 以 JSON 或 RFC 4180 CSV（`urlet-clicks-<slug>.json`／`.csv`）下載目前使用者所擁有單一短網址的全部點擊紀錄，並附帶 `Content-Disposition: attachment` 與 `Cache-Control: no-store`。連結不存在、已軟刪除或屬於他人時回 `404`；不支援的 `format` 回 `400`。絕不包含 IP 位址與 visitor 雜湊，CSV 文字欄位套用相同的公式注入中和規則。
 
+### `POST /api/v1/urls/batch`
+
+依序建立 1 到 100 筆短網址，套用與 `POST /api/v1/urls` 相同的驗證、配額、群組功能開關、網域策略、網址清理與稽核規則。使用 Session Cookie 認證時受建立流程的防機器人驗證開關約束，可在頂層帶入 `captcha_token`；使用 Bearer API Token 時豁免。
+
+```json
+{
+  "items": [
+    { "target_url": "https://example.com/a", "slug": "alpha" },
+    { "target_url": "https://example.com/b", "tags": ["campaign"] }
+  ]
+}
+```
+
+`200` → 依請求順序回傳逐筆結果（部分失敗不會中斷後續項目）。若 `items` 為空或超過 100 筆則回 `400`：
+
+```json
+{
+  "created": 1,
+  "failed": 1,
+  "results": [
+    { "index": 0, "ok": true, "url": { "id": 1, "slug": "alpha", "..." : "..." } },
+    { "index": 1, "ok": false, "error": { "code": "conflict", "message": "the slug 'alpha' is already taken on s.example.com" } }
+  ]
+}
+```
+
+### `POST /api/v1/urls/bulk`
+
+對已認證使用者擁有的 1 到 100 筆連結 ID（自動去重）套用同一項操作（`enable`、`disable`、`delete`、`add_tag` 或 `remove_tag`）。不屬於呼叫者、已軟刪除或無法套用變更的 ID（例如被管理員鎖定的連結執行 `enable`，或已達 10 個標籤上限的連結執行 `add_tag`）一律靜默計入 `skipped`，不透露其是否存在。`add_tag` 與 `remove_tag` 必填非空的 `tag`；若使用者群組停用標籤，`add_tag` 會回 `403`。
+
+```json
+{ "action": "add_tag", "ids": [1, 2, 999], "tag": "campaign" }
+```
+
+`200` → `{ "action": "add_tag", "affected": 2, "skipped": 1 }`。空的 `ids`、超過 100 筆 ID、未知的 `action` 或缺少 `tag` 均回 `400`。
+
 ### `UrlDto`
 
 ```json

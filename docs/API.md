@@ -257,6 +257,42 @@ Partial update. A field that is **absent** stays unchanged. An explicit `null` c
 
 `200` → downloads all recorded clicks for a single link owned by the authenticated user as JSON or RFC 4180 CSV (`urlet-clicks-<slug>.json` / `.csv`), with `Content-Disposition: attachment` and `Cache-Control: no-store`. Returns `404` when the link does not exist, is soft-deleted, or belongs to another user, and `400` for an unsupported `format`. IP addresses and visitor hashes are never included, and CSV text fields apply the same formula-injection neutralization.
 
+### `POST /api/v1/urls/batch`
+
+Creates between 1 and 100 short links sequentially, enforcing the same validation, quota, group toggles, domain policy, URL cleaning, and audit rules as `POST /api/v1/urls`. Session-cookie callers are subject to the link-creation bot-protection switch and may pass a top-level `captcha_token`; Bearer API tokens are exempt.
+
+```json
+{
+  "items": [
+    { "target_url": "https://example.com/a", "slug": "alpha" },
+    { "target_url": "https://example.com/b", "tags": ["campaign"] }
+  ]
+}
+```
+
+`200` → per-item results in request order (partial failures do not abort the rest of the batch). Passing an empty `items` array or more than 100 entries returns `400`:
+
+```json
+{
+  "created": 1,
+  "failed": 1,
+  "results": [
+    { "index": 0, "ok": true, "url": { "id": 1, "slug": "alpha", "..." : "..." } },
+    { "index": 1, "ok": false, "error": { "code": "conflict", "message": "the slug 'alpha' is already taken on s.example.com" } }
+  ]
+}
+```
+
+### `POST /api/v1/urls/bulk`
+
+Applies one action (`enable`, `disable`, `delete`, `add_tag`, or `remove_tag`) across 1 to 100 deduplicated link IDs owned by the authenticated user. Unowned, soft-deleted, or ineligible IDs (such as admin-locked links on `enable`, or links already at the 10-tag cap on `add_tag`) are silently counted as `skipped` so ownership is never leaked. `add_tag` and `remove_tag` require a non-empty `tag`; `add_tag` returns `403` when the user's group disables tags.
+
+```json
+{ "action": "add_tag", "ids": [1, 2, 999], "tag": "campaign" }
+```
+
+`200` → `{ "action": "add_tag", "affected": 2, "skipped": 1 }`. Empty `ids`, more than 100 IDs, an unknown `action`, or a missing `tag` returns `400`.
+
 ### `UrlDto`
 
 ```json
