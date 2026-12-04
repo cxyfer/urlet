@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "urlet"
-version = "1.4.5"
+version = "1.4.6"
 dependencies = [
  "argon2",
  "askama",
