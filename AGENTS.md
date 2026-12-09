@@ -4,20 +4,21 @@ Instructions for AI agents working in this repository. They complement [`RELEASI
 
 ## What this is
 
-urlet is a self-hosted, multi-user URL shortener: one Rust binary (Axum, SQLx, Askama) and one SQLite file. No JavaScript build step, no external database, no cache. Read [`docs/SPEC.md`](docs/SPEC.md) before changing behaviour and [`docs/PLAN.md`](docs/PLAN.md) for where the work is heading.
+urlet is a self-hosted, multi-user URL shortener: one Rust binary (Axum, SQLx, Askama) and one SQLite file. No JavaScript build step, no external database, no cache. Read [`docs/SPEC.md`](docs/SPEC.md) before changing behaviour, [`docs/PLAN.md`](docs/PLAN.md) for where the work is heading, and [`docs/RELIABILITY.md`](docs/RELIABILITY.md) for the seven-layer verification framework.
 
 ## Before you call a change done
 
+Use [`scripts/check.sh`](scripts/check.sh) for tiered local feedback — `--fast` after each edit (formatting, prose lint, architecture/contract/CI guards and OpenAPI freshness) and `--pr` before opening a pull request:
+
 ```bash
-cargo fmt --check
-bash scripts/prose-lint.sh $(git ls-files '*.md')  # one line per Markdown paragraph
-cargo clippy --all-targets -- -D warnings
-cargo test
-bash scripts/smoke.sh        # builds and drives the real binary over HTTP
-bash scripts/merge-check.sh  # the merged group and domain flows
+bash scripts/check.sh --fast  # seconds-level loop after edits
+bash scripts/check.sh --pr    # full pre-PR gate (fmt, prose-lint, clippy, tests, smoke, merge-check)
+bash scripts/check.sh --msrv  # checks Cargo.toml's rust-version (1.88)
 ```
 
-The first five run on every pull request — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — and on every push to `master` that a green pull request did not already cover. A push that merges a passing pull request is skipped; direct pushes, force pushes and merges of untested changes still run in full. `merge-check.sh` stays a post-merge check for the group and domain flows.
+Mechanical invariants (SQL confinement to `src/db/`, shrinking import boundary ratchets, §6.6 portable SQL rules, bilingual doc mirrors, released migration immutability, non-test `unwrap`/`panic` bans and `sqlx::Pool::begin` disallowance) are enforced by [`tests/architecture.rs`](tests/architecture.rs), [`Cargo.toml`](Cargo.toml) `[lints]` and [`clippy.toml`](clippy.toml).
+
+The underlying checks run on every pull request — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — and on every push to `master` that a green pull request did not already cover. A push that merges a passing pull request is skipped; direct pushes, force pushes and merges of untested changes still run in full. `merge-check.sh` stays a post-merge check for the group and domain flows.
 
 A separate job covers the OpenAPI contracts. Changing anything under `openapi/` means regenerating them with `python3 scripts/build-openapi.py` — it needs PyYAML — and committing the result; the job reruns the same script with `--check`, which fails when the committed documents are stale, and lints both with Redocly. The contract-to-router tests in `tests/contract.rs` run with `cargo test` like any other.
 

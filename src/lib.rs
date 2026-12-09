@@ -4,6 +4,16 @@
 //! (`src/main.rs`) that only handles process concerns: CLI parsing, logging
 //! setup and signal handling.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::print_stdout,
+        clippy::print_stderr,
+    )
+)]
+
 pub mod assets;
 pub mod config;
 pub mod db;

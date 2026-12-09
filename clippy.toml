@@ -1,0 +1,10 @@
+# Clippy policy for urlet (see docs/RELIABILITY.md, Layer 2).
+#
+# Prevent bypassing the write-serialisation transaction helper (SPEC FR-DB-6):
+# read-then-write transactions must go through `crate::db::begin_write`, which
+# runs `BEGIN IMMEDIATE` on SQLite and acquires `pg_advisory_xact_lock` on
+# PostgreSQL.
+disallowed-methods = [
+    { path = "sqlx::Pool::begin", reason = "use `crate::db::begin_write` for write transactions (SPEC FR-DB-6)" },
+    { path = "sqlx_core::pool::Pool::begin", reason = "use `crate::db::begin_write` for write transactions (SPEC FR-DB-6)" },
+]

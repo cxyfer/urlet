@@ -1,5 +1,7 @@
 //! `urlet` binary: process concerns only (CLI, logging, signals).
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::panic))]
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::process::ExitCode;
