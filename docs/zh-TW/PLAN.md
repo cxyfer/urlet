@@ -9,7 +9,7 @@
 - 總覽：[執行結果（已完成）](#執行結果已完成) · [里程碑總覽](#里程碑總覽)
 - P1–P7：[P1](#p1--專案骨架與資料層) · [P2](#p2--認證與-session) · [P3](#p3--短網址核心) · [P4](#p4--轉址與解鎖) · [P5](#p5--web-ui) · [P6](#p6--管理後台與-api-完整化) · [P7](#p7--測試與文件)
 - P8–P14：[P8](#p8--最終驗證與收尾) · [P9](#p9--多語系防機器人驗證與導覽首頁-v11) · [P10](#p10--使用者群組-v12) · [P11](#p11--群組網域策略v12-follow-up) · [P12](#p12--可切換主題-v14) · [P13](#p13--中轉頁與轉址方式政策-v15) · [P14](#p14--可上傳主題-v15)
-- P15–P22：[P15](#p15--公開短網址工具-v16) · P16–P18（[里程碑總覽](#里程碑總覽)） · [P19](#p19--追蹤參數清理) · [P20](#p20--可編輯的訪客目標網址白名單) · [P21](#p21--sns-分享預覽) · [P22](#p22--postgresql-後端v19)
+- P15–P23：[P15](#p15--公開短網址工具-v16) · P16–P18（[里程碑總覽](#里程碑總覽)） · [P19](#p19--追蹤參數清理) · [P20](#p20--可編輯的訪客目標網址白名單) · [P21](#p21--sns-分享預覽) · [P22](#p22--postgresql-後端v19) · [P23](#p23--agent-可靠性架構框架)
 - 附錄：[P8 驗收量測結果](#p8-驗收量測結果) · [風險與對策](#風險與對策)
 
 ## 執行結果（已完成）
@@ -39,6 +39,7 @@
 | P20 可編輯的訪客目標網址白名單 | ✅ 完成 | `b36a1e3 ✨ feat(public): add an editable guest destination allowlist` |
 | P21 SNS 分享預覽 | ✅ 完成 | `b92a2b8 ✨ feat(previews): customise social sharing cards` |
 | P22 PostgreSQL 後端（v1.9） | ✅ 完成 | 見 `git log`（`$N` 佔位符、`Any` pool、PostgreSQL baseline、CI job、compose overlay） |
+| P23 Agent 可靠性架構框架（P23.0–P23.1） | 🚧 進行中 | 設計文件（`docs/RELIABILITY.md`）、靜態守衛（`tests/architecture.rs`）、lints 與分層 `scripts/check.sh` |
 
 驗收數據（v1.0）：`cargo test` 187 個測試全綠、`cargo clippy --all-targets -- -D warnings` 與 `cargo fmt --check` 無警告、`scripts/smoke.sh` 81 項端對端檢查全數通過。
 
@@ -71,6 +72,7 @@
 | P20 | 可編輯的訪客目標網址白名單 | `src/services/guest_allowlist.rs` 的內建清單、精確與 `*.` 主機比對及選填路徑前綴、`guest_allowlist_enabled`／`guest_allowlist` 設定，以及含訪客可見允許清單的管理表單／API | 預設 24 個服務／43 條主機規則；啟用但清單為空時拒絕所有訪客目標；登入者與既有轉址維持原行為；編輯即時生效；fmt/clippy/test/smoke/merge-check 全綠 | `✨ feat(public): ...` |
 | P21 | SNS 分享預覽 | 每條連結可選的標題／描述與 HTTPS 或上傳圖片、四種模式的圖片來源政策、SQLite 儲存 | 僅擁有者可見的表單／API、限定的 SNS 爬蟲 metadata 輸出、生命週期與隱私邊界及測試 | `✨ feat(previews): ...` |
 | P22 | PostgreSQL 後端（v1.9） | 同一個執行檔支援 `postgres://` URL、`migrations/postgres/`、以 advisory lock 序列化寫入、`docker-compose.postgres.yml`、`PostgreSQL` CI job | 所有測試在兩種後端上全綠，schema 與種子資料一致性由測試把關，SQLite 不變，fmt/clippy/smoke/merge-check/MSRV 全綠 | `✨ feat(db): ...` |
+| P23 | Agent 可靠性架構框架 | 雙語 `docs/RELIABILITY.md`、嚴格 `[lints]` + `clippy.toml`、零依賴 `tests/architecture.rs`、分層 `scripts/check.sh`，後續推進精煉型別（P23.2）、性質／合約／決定性測試（P23.3）、夜間變異／模糊／TLA+（P23.4）與 evals／熱點拆解（P23.5） | 零新增 runtime 依賴、MSRV 1.88 全綠、主線 PR CI 維持精實、可機械驗證規則從 `AGENTS.md` 下推至 Layers 1–6 | `📝 docs: ...` / `🧪 test(arch): ...` |
 
 ---
 
@@ -396,6 +398,23 @@
 **驗收**：`cargo test` 在 SQLite 與 PostgreSQL 14、17 上全綠；只要資料表、欄位、索引、外鍵、CHECK 或觸發器只存在於一側，一致性測試就會失敗；fmt/clippy/smoke/merge-check 與 MSRV 檢查全綠。
 
 **風險**：只在 PostgreSQL 上出錯的 SQL 只有 PostgreSQL job 抓得到，因此該 job 是必要檢查。非 ASCII 的標籤與群組名稱在 ICU 與 ASCII 大小寫折疊下結果不同；這項差異以文件說明，而不是隱藏。
+
+---
+
+## P23 — Agent 可靠性架構框架
+
+**目標**：將可機械驗證的不變量從純文字規則（`AGENTS.md`、`docs/SPEC.md`）下推至型別系統、靜態分析、測試、選點形式模型、執行期不變量與快速分層回饋迴圈，同時維持零新增 runtime 依賴並相容 MSRV 1.88。完整設計見 [`docs/zh-TW/RELIABILITY.md`](RELIABILITY.md)。
+
+**分階段項目**
+
+1. **P23.0 — 雙語設計文件**：提交 `docs/RELIABILITY.md` 與 `docs/zh-TW/RELIABILITY.md`，維持單行段落與雙語對齊。
+2. **P23.1 — 靜態守衛與快迴圈**：於 `Cargo.toml` 設定 `[lints.rust]`／`[lints.clippy]` 並建立 `clippy.toml`（禁用 `unsafe`、非測試碼禁止 `unwrap_used`/`panic`/`todo`/`unimplemented`/`dbg_macro`、禁止直接 `sqlx::Pool::begin`）；新增零依賴 `tests/architecture.rs`，把關 SQL 只存在 `src/db/`、`routes -> db` 與 `db -> services` 遞減棘輪、§6.6 可攜 SQL 靜態掃描、雙語文件鏡像對齊，以及已釋出 migration SHA-256 不可變性與註冊完整度；新增 `scripts/check.sh`（`--fast`／`--pr`）並精簡 `AGENTS.md`。
+3. **P23.2 — 程式碼形狀**：導入第一波精煉型別（`ValidatedTargetUrl`、`ValidSlug`、`RedirectType`、`SplashDelay`、`WriteTx`）、以共享純值 model 解除 `db -> services` 反向依賴、統一 `sqlx::Error` 分類並建立 `scripts/codemods/`。
+4. **P23.3 — 深化測試與決定性時間**：將 `Clock`/`Rng` 注入 `AppState`、為 7 個安全／解析模組加入相容 MSRV 的 `proptest`、加入 OpenAPI 回應 payload schema 驗證、零依賴 Golden 測試與 SQLite/PostgreSQL/`RefModel` 狀態機差量測試。
+5. **P23.4 — 夜間驗證與形式規格**：新增夜間排程 workflow（`cargo-deny`、`cargo-machete`、核心模組 `cargo-mutants`、獨立 `fuzz/` 煙霧、高樣本 `proptest`）、於 `docs/formal/` 建立兩份 TLA+ 模型（`WriteSerializationAndQuota.tla` 與 `RedirectStateMachine.tla`）、擴充 `/metrics` 與 `debug_assert!` 不變量。
+6. **P23.5 — Agent Evals 與熱點拆解**：建立基準任務套件，並逐步消減 `routes -> db` 棘輪清單與拆解 > 1,000 行熱點檔案。
+
+**驗收（P23.0–P23.1）**：`cargo fmt --check`、`scripts/prose-lint.sh`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo +1.88 check --locked --all-targets`、`cargo test --locked`、`scripts/check.sh --fast`、`scripts/smoke.sh` 與 `scripts/merge-check.sh` 全綠，且零新增依賴。
 
 ---
 

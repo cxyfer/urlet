@@ -9,7 +9,7 @@
 - Overview: [Results (completed)](#results-completed) · [Milestone Overview](#milestone-overview)
 - P1–P7: [P1](#p1--project-skeleton-and-data-layer) · [P2](#p2--authentication-and-sessions) · [P3](#p3--short-link-core) · [P4](#p4--redirect-and-unlock) · [P5](#p5--web-ui) · [P6](#p6--admin-panel-and-complete-api) · [P7](#p7--tests-and-documentation)
 - P8–P14: [P8](#p8--final-verification-and-wrap-up) · [P9](#p9--i18n-bot-protection-and-navigation-homepage-v11) · [P10](#p10--user-groups-v12) · [P11](#p11--group-domain-policy-v12-follow-up) · [P12](#p12--switchable-themes-v14) · [P13](#p13--splash-pages-and-redirect-mode-policy-v15) · [P14](#p14--uploadable-themes-v15)
-- P15–P22: [P15](#p15--public-shortener-v16) · P16–P18 ([Milestone Overview](#milestone-overview)) · [P19](#p19--tracking-parameter-cleanup) · [P20](#p20--editable-guest-destination-allowlist) · [P21](#p21--sns-preview-cards) · [P22](#p22--postgresql-backend-v19)
+- P15–P23: [P15](#p15--public-shortener-v16) · P16–P18 ([Milestone Overview](#milestone-overview)) · [P19](#p19--tracking-parameter-cleanup) · [P20](#p20--editable-guest-destination-allowlist) · [P21](#p21--sns-preview-cards) · [P22](#p22--postgresql-backend-v19) · [P23](#p23--agent-reliability-framework)
 - Appendices: [P8 Acceptance Measurements](#p8-acceptance-measurements) · [Risks and Mitigations](#risks-and-mitigations)
 
 ## Results (completed)
@@ -39,6 +39,7 @@
 | P20 Editable guest destination allowlist | ✅ Done | `b36a1e3 ✨ feat(public): add an editable guest destination allowlist` |
 | P21 SNS preview cards | ✅ Done | `b92a2b8 ✨ feat(previews): customise social sharing cards` |
 | P22 PostgreSQL backend (v1.9) | ✅ Done | See `git log` (`$N` placeholders, `Any` pool, PostgreSQL baseline, CI job, compose overlay) |
+| P23 Agent reliability framework (P23.0–P23.1) | 🚧 In progress | Design docs (`docs/RELIABILITY.md`), static guards (`tests/architecture.rs`), lints and tiered `scripts/check.sh` |
 
 Acceptance data (v1.0): `cargo test` is all green with 187 tests, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` report no warnings, and all 81 end-to-end checks in `scripts/smoke.sh` pass.
 
@@ -71,6 +72,7 @@ Acceptance data (v1.0): `cargo test` is all green with 187 tests, `cargo clippy 
 | P20 | Editable guest destination allowlist | `src/services/guest_allowlist.rs` with the compiled-in list, exact and `*.` host matching plus optional path prefixes, `guest_allowlist_enabled`/`guest_allowlist` settings, and the admin form/API with a guest-visible allowed list | 24 services / 43 host rules by default; an empty enabled list denies every guest target; signed-in callers and existing redirects keep their behavior; edits persist immediately; fmt/clippy/test/smoke/merge-check green | `✨ feat(public): ...` |
 | P21 | SNS preview cards | Opt-in per-link title/description plus HTTPS or uploaded raster image, a four-mode administrator image policy, SQLite storage | Owner-only form/API, narrow social crawler metadata output, lifecycle/privacy boundaries and tests | `✨ feat(previews): ...` |
 | P22 | PostgreSQL backend (v1.9) | `postgres://` URLs on the same binary, `migrations/postgres/`, advisory-lock write serialisation, `docker-compose.postgres.yml`, `PostgreSQL` CI job | Every suite green on both backends, schema and seed parity enforced by a test, SQLite unchanged, fmt/clippy/smoke/merge-check/MSRV green | `✨ feat(db): ...` |
+| P23 | Agent reliability framework | Bilingual `docs/RELIABILITY.md`, strict `[lints]` + `clippy.toml`, zero-dep `tests/architecture.rs`, tiered `scripts/check.sh`, followed by refinement types (P23.2), property/contract/deterministic tests (P23.3), nightly mutants/fuzz/TLA+ (P23.4) and evals/refactoring (P23.5) | Zero new runtime dependencies, MSRV 1.88 clean, PR CI stays fast, mechanical rules pushed down from `AGENTS.md` into Layers 1–6 | `📝 docs: ...` / `🧪 test(arch): ...` |
 
 ---
 
@@ -396,6 +398,23 @@ Opt-in per-link title/description plus HTTPS or uploaded raster image, a four-mo
 **Acceptance**: `cargo test` is green on SQLite and on PostgreSQL 14 and 17; the parity test fails when a table, column, index, foreign key, CHECK or trigger exists on one side only; fmt/clippy/smoke/merge-check and the MSRV check are green.
 
 **Risks**: a PostgreSQL-only SQL mistake is caught only by the PostgreSQL job, so that job is required. ICU and ASCII case folding differ for non-ASCII tag and group names; the difference is documented rather than hidden.
+
+---
+
+## P23 — Agent Reliability Framework
+
+**Goal**: push verifiable invariants down from prose (`AGENTS.md`, `docs/SPEC.md`) into the type system, static analysis, tests, selective formal models, runtime guards and a fast tiered feedback loop, with zero new runtime dependencies and full MSRV 1.88 compatibility. Full design: [`docs/RELIABILITY.md`](RELIABILITY.md).
+
+**Phases**
+
+1. **P23.0 — Bilingual design doc**: commit `docs/RELIABILITY.md` and `docs/zh-TW/RELIABILITY.md`, keeping prose single-line and mirrored.
+2. **P23.1 — Static guards and fast feedback loop**: configure `[lints.rust]` / `[lints.clippy]` in `Cargo.toml` and `clippy.toml` (forbid `unsafe`, deny non-test `unwrap_used`/`panic`/`todo`/`unimplemented`/`dbg_macro`, disallow direct `sqlx::Pool::begin`); add zero-dependency `tests/architecture.rs` enforcing SQL confinement to `src/db/`, shrinking boundary ratchets (`routes -> db` and `db -> services`), static §6.6 portable SQL scanning, bilingual docs mirror parity, and released migration SHA-256 immutability + registration completeness; add `scripts/check.sh` (`--fast` / `--pr`) and point `AGENTS.md` to it.
+3. **P23.2 — Codebase shape**: introduce Wave 1 refinement types (`ValidatedTargetUrl`, `ValidSlug`, `RedirectType`, `SplashDelay`, `WriteTx`), break `db -> services` reverse imports via shared pure model types, unify `sqlx::Error` classification and add `scripts/codemods/`.
+4. **P23.3 — Deeper testing and deterministic time**: inject `Clock`/`Rng` into `AppState`, add MSRV-safe `proptest` suites for 7 security/parsing modules, add OpenAPI response payload schema validation, zero-dep golden tests and SQLite/PostgreSQL/`RefModel` stateful differential tests.
+5. **P23.4 — Nightly verification and formal specs**: add a scheduled nightly workflow (`cargo-deny`, `cargo-machete`, scoped `cargo-mutants`, standalone `fuzz/` smoke, high-case `proptest`), two TLA+ models under `docs/formal/` (`WriteSerializationAndQuota.tla` and `RedirectStateMachine.tla`), expanded `/metrics` and `debug_assert!` invariants.
+6. **P23.5 — Agent evals and hotspot decomposition**: add benchmark eval tasks and burn down `routes -> db` ratchets plus oversized (> 1,000 LOC) modules.
+
+**Acceptance (P23.0–P23.1)**: `cargo fmt --check`, `scripts/prose-lint.sh`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo +1.88 check --locked --all-targets`, `cargo test --locked`, `scripts/check.sh --fast`, `scripts/smoke.sh` and `scripts/merge-check.sh` are all green with zero new dependencies.
 
 ---
 
