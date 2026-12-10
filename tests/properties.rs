@@ -118,21 +118,34 @@ proptest! {
     }
 
     #[test]
-    fn guest_allowlist_scoped_paths_reject_traversal_and_encoded_separators(
-        bad in prop_oneof![
+    fn guest_allowlist_scoped_paths_reject_encoded_separators_and_prefix_escapes(
+        bad_encoded in prop_oneof![
             Just("%2f"),
             Just("%2F"),
             Just("%5c"),
             Just("%5C"),
             Just("%25"),
-            Just(".."),
             Just("//"),
         ],
         tail in "[a-z]{1,6}",
+        outside in "[a-z]{1,6}".prop_filter("escapes /docs prefix", |seg| seg != "docs"),
     ) {
-        let target = ValidatedTargetUrl::parse(&format!("https://example.com/docs/{bad}/{tail}"))
+        // Encoded separators and double slashes are always rejected inside scoped paths.
+        let encoded_target =
+            ValidatedTargetUrl::parse(&format!("https://example.com/docs/{bad_encoded}/{tail}"))
+                .expect("valid http url");
+        prop_assert!(!guest_allowlist::allows("example.com/docs", &encoded_target));
+
+        // Dot-segment traversal that normalizes outside `/docs` is always rejected.
+        let escape_target =
+            ValidatedTargetUrl::parse(&format!("https://example.com/docs/../{outside}"))
+                .expect("valid http url");
+        prop_assert!(!guest_allowlist::allows("example.com/docs", &escape_target));
+
+        // Safe dot-segment normalization that stays inside `/docs` remains allowed.
+        let safe_normalized = ValidatedTargetUrl::parse("https://example.com/docs/../docs")
             .expect("valid http url");
-        prop_assert!(!guest_allowlist::allows("example.com/docs", &target));
+        prop_assert!(guest_allowlist::allows("example.com/docs", &safe_normalized));
     }
 }
 
