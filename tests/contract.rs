@@ -494,4 +494,19 @@ async fn live_api_responses_match_openapi_schemas() {
         !errors.is_empty(),
         "validator must reject a string against `oneOf: [GroupRefDto, {{ type: \"null\" }}]`"
     );
+
+    // Negative tests for array-valued schema types (`["string", "null"]`, `["integer", "null"]`).
+    let mut bad_title = created_json.clone();
+    bad_title["title"] = json!({ "nested": "object" });
+    assert!(
+        !common::openapi::validate_response("POST", "/api/v1/urls", 201, &bad_title).is_empty(),
+        "validator must reject an object against `type: [\"string\", \"null\"]`"
+    );
+
+    let mut bad_clicks = created_json.clone();
+    bad_clicks["max_clicks"] = json!("ten");
+    assert!(
+        !common::openapi::validate_response("POST", "/api/v1/urls", 201, &bad_clicks).is_empty(),
+        "validator must reject a string against `type: [\"integer\", \"null\"]`"
+    );
 }

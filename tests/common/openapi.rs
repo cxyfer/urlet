@@ -132,59 +132,87 @@ fn validate_value(
         }
     }
 
-    if let Some(kind) = schema.get("type").and_then(Value::as_str) {
-        match kind {
-            "object" => {
-                let Some(obj) = value.as_object() else {
-                    errors.push(format!("{path}: expected object, got {value}"));
-                    return;
-                };
-                if let Some(required) = schema.get("required").and_then(Value::as_array) {
-                    for req in required.iter().filter_map(Value::as_str) {
-                        if !obj.contains_key(req) {
-                            errors.push(format!("{path}.{req}: missing required field"));
-                        }
-                    }
-                }
-                let props = schema.get("properties").and_then(Value::as_object);
-                let additional = schema.get("additionalProperties");
-                for (key, field_val) in obj {
-                    let field_path = format!("{path}.{key}");
-                    if let Some(prop_schema) = props.and_then(|p| p.get(key)) {
-                        validate_value(doc, prop_schema, field_val, &field_path, errors);
-                    } else if let Some(add) = additional {
-                        if add.as_bool() == Some(false) {
-                            errors.push(format!("{field_path}: unexpected additional property"));
-                        } else if add.is_object() {
-                            validate_value(doc, add, field_val, &field_path, errors);
-                        }
-                    }
-                }
+    let allowed_types: Vec<&str> = match schema.get("type") {
+        Some(Value::String(kind)) => vec![kind.as_str()],
+        Some(Value::Array(kinds)) => kinds.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+
+    match allowed_types.as_slice() {
+        [] => {}
+        [kind] => validate_typed(doc, schema, kind, value, path, errors),
+        kinds => {
+            let matched = kinds.iter().any(|kind| {
+                let mut sub = Vec::new();
+                validate_typed(doc, schema, kind, value, path, &mut sub);
+                sub.is_empty()
+            });
+            if !matched {
+                errors.push(format!("{path}: expected one of {kinds:?}, got {value}"));
             }
-            "array" => {
-                let Some(items) = value.as_array() else {
-                    errors.push(format!("{path}: expected array, got {value}"));
-                    return;
-                };
-                if let Some(item_schema) = schema.get("items") {
-                    for (idx, item) in items.iter().enumerate() {
-                        validate_value(doc, item_schema, item, &format!("{path}[{idx}]"), errors);
-                    }
-                }
-            }
-            "string" => validate_primitive(value.is_string(), "string", value, path, errors),
-            "integer" => validate_primitive(
-                value.is_i64() || value.is_u64(),
-                "integer",
-                value,
-                path,
-                errors,
-            ),
-            "number" => validate_primitive(value.is_number(), "number", value, path, errors),
-            "boolean" => validate_primitive(value.is_boolean(), "boolean", value, path, errors),
-            "null" => validate_primitive(value.is_null(), "null", value, path, errors),
-            _ => {}
         }
+    }
+}
+
+fn validate_typed(
+    doc: &Value,
+    schema: &Value,
+    kind: &str,
+    value: &Value,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    match kind {
+        "object" => {
+            let Some(obj) = value.as_object() else {
+                errors.push(format!("{path}: expected object, got {value}"));
+                return;
+            };
+            if let Some(required) = schema.get("required").and_then(Value::as_array) {
+                for req in required.iter().filter_map(Value::as_str) {
+                    if !obj.contains_key(req) {
+                        errors.push(format!("{path}.{req}: missing required field"));
+                    }
+                }
+            }
+            let props = schema.get("properties").and_then(Value::as_object);
+            let additional = schema.get("additionalProperties");
+            for (key, field_val) in obj {
+                let field_path = format!("{path}.{key}");
+                if let Some(prop_schema) = props.and_then(|p| p.get(key)) {
+                    validate_value(doc, prop_schema, field_val, &field_path, errors);
+                } else if let Some(add) = additional {
+                    if add.as_bool() == Some(false) {
+                        errors.push(format!("{field_path}: unexpected additional property"));
+                    } else if add.is_object() {
+                        validate_value(doc, add, field_val, &field_path, errors);
+                    }
+                }
+            }
+        }
+        "array" => {
+            let Some(items) = value.as_array() else {
+                errors.push(format!("{path}: expected array, got {value}"));
+                return;
+            };
+            if let Some(item_schema) = schema.get("items") {
+                for (idx, item) in items.iter().enumerate() {
+                    validate_value(doc, item_schema, item, &format!("{path}[{idx}]"), errors);
+                }
+            }
+        }
+        "string" => validate_primitive(value.is_string(), "string", value, path, errors),
+        "integer" => validate_primitive(
+            value.is_i64() || value.is_u64(),
+            "integer",
+            value,
+            path,
+            errors,
+        ),
+        "number" => validate_primitive(value.is_number(), "number", value, path, errors),
+        "boolean" => validate_primitive(value.is_boolean(), "boolean", value, path, errors),
+        "null" => validate_primitive(value.is_null(), "null", value, path, errors),
+        _ => {}
     }
 }
 
