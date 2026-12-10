@@ -6,10 +6,8 @@ use std::io::Cursor;
 
 use image::{ImageFormat, Limits};
 
-use crate::db::{
-    url_previews::{self, Changes, Image, Preview},
-    urls,
-};
+pub use crate::db::url_previews::{Changes, Image, Preview, StoredImage};
+use crate::db::{url_previews, urls};
 use crate::error::{AppError, Result};
 use crate::services::settings::PreviewImagePolicy;
 use crate::services::{secret, target};
@@ -194,4 +192,16 @@ pub fn public_image_url(
         .allows_url()
         .then(|| preview.image_url.clone())
         .flatten()
+}
+
+/// Fetch a link's stored social preview metadata, if any.
+pub async fn find(pool: &Pool, url_id: i64) -> Result<Option<Preview>> {
+    url_previews::find(pool, url_id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Fetch an uploaded social preview image blob by its public key.
+pub async fn find_image(pool: &Pool, key: &str) -> Result<Option<StoredImage>> {
+    url_previews::image(pool, key).await.map_err(AppError::from)
 }

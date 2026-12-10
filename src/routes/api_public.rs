@@ -4,10 +4,9 @@ use crate::routes::extract::Json;
 use axum::extract::{Path, Query, State};
 use serde::{Deserialize, Serialize};
 
-use crate::db::domains;
-use crate::db::urls::{self, UrlState};
 use crate::error::{ApiError, AppError};
-use crate::services::domains as domain_service;
+use crate::services::public_urls;
+use crate::services::urls::UrlState;
 use crate::state::AppState;
 
 /// Optional `?domain=<hostname>` selector.
@@ -43,29 +42,13 @@ pub async fn show(
     Path(slug): Path<String>,
     Query(query): Query<PublicQuery>,
 ) -> Result<Json<PublicUrlDto>, ApiError> {
-    let domain = match query
-        .domain
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        Some(raw) => domain_service::find_active_by_input(&state.db, raw)
-            .await?
-            .ok_or_else(|| ApiError(AppError::not_found()))?,
-        None => domains::active_default(&state.db)
-            .await?
-            .ok_or_else(|| ApiError(AppError::not_found()))?,
-    };
-
-    let Some(url) = urls::find_by_domain_slug(&state.db, domain.id, &slug).await? else {
+    let Some((domain, url)) =
+        public_urls::find_visible(&state.db, query.domain.as_deref(), &slug).await?
+    else {
         return Err(ApiError(AppError::not_found()));
     };
 
     let url_state = url.state();
-    if matches!(url_state, UrlState::Deleted | UrlState::Disabled) {
-        return Err(ApiError(AppError::not_found()));
-    }
-
     let has_password = url.has_password();
     Ok(Json(PublicUrlDto {
         domain: domain.hostname,

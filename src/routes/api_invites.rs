@@ -11,12 +11,12 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::db::invites::Invite;
 use crate::error::ApiError;
 use crate::middleware::auth::{ClientInfo, CurrentUser};
 use crate::routes::dto::Pagination;
+use crate::services::auth::User;
 use crate::services::invite_quota::{usage_for, InviteQuota};
-use crate::services::invites::{self, Issuer};
+use crate::services::invites::{self, Invite, Issuer};
 use crate::services::time;
 use crate::state::AppState;
 
@@ -126,10 +126,7 @@ impl CreatedMemberInvite {
     }
 }
 
-async fn quota_for(
-    state: &AppState,
-    user: &crate::db::users::User,
-) -> Result<MemberQuotaDto, ApiError> {
+async fn quota_for(state: &AppState, user: &User) -> Result<MemberQuotaDto, ApiError> {
     let group = invites::member_group(&state.db, user).await?;
     let quota = InviteQuota::resolve(&state.settings, group.as_ref());
     let usage = usage_for(&state.db, &state.settings, group.as_ref(), time::now()).await?;
@@ -154,10 +151,8 @@ pub async fn list(
     Query(pagination): Query<Pagination>,
 ) -> Result<Response, ApiError> {
     let per_page = pagination.per_page();
-    let rows =
-        crate::db::invites::list_by_creator(&state.db, user.id, per_page, pagination.offset())
-            .await?;
-    let total = crate::db::invites::count_by_creator(&state.db, user.id).await?;
+    let (rows, total) =
+        invites::list_for_creator(&state.db, user.id, per_page, pagination.offset()).await?;
     let now = time::now_iso();
     let body = MemberInviteList {
         items: rows

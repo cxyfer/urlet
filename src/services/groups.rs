@@ -7,7 +7,8 @@
 use crate::db::Pool;
 use std::collections::HashMap;
 
-use crate::db::user_groups::{self, GroupValues, UserGroup};
+pub use crate::db::user_groups::UserGroup;
+use crate::db::user_groups::{self, GroupValues};
 use crate::error::{AppError, Result};
 use crate::services::invite_quota::InvitePeriod;
 use crate::services::redirect_mode::RedirectModePolicy;
@@ -205,6 +206,27 @@ pub async fn name_map(pool: &Pool) -> Result<HashMap<i64, String>> {
         .into_iter()
         .map(|group| (group.id, group.name))
         .collect())
+}
+
+/// Fetch a single user group by id.
+pub async fn find_by_id(pool: &Pool, id: i64) -> Result<Option<UserGroup>> {
+    user_groups::find_by_id(pool, id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Count active members currently assigned to a group.
+pub async fn count_members(pool: &Pool, id: i64) -> Result<i64> {
+    user_groups::count_members(pool, id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Fetch the domain ids allowlisted for a group.
+pub async fn domain_ids(pool: &Pool, id: i64) -> Result<Vec<i64>> {
+    user_groups::domain_ids(pool, id)
+        .await
+        .map_err(AppError::from)
 }
 
 #[cfg(test)]

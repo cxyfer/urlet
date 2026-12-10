@@ -4,7 +4,8 @@ use crate::db::Pool;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use crate::db::domains::{self as domain_db, source, status, Domain, DomainWithCount, NewDomain};
+use crate::db::domains::{self as domain_db, source, status, NewDomain};
+pub use crate::db::domains::{Domain, DomainWithCount};
 use crate::db::users::User;
 use crate::error::{AppError, Result as AppResult};
 use crate::services::audit::{action, target, Audit};
@@ -615,6 +616,27 @@ impl DomainRegistry {
             .map(|domain| domain.is_active())
             .unwrap_or(false)
     }
+}
+
+/// Look up a domain row by id.
+pub async fn find_by_id(pool: &Pool, id: i64) -> AppResult<Option<Domain>> {
+    domain_db::find_by_id(pool, id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Count non-deleted links belonging to a domain.
+pub async fn link_count(pool: &Pool, id: i64) -> AppResult<i64> {
+    domain_db::link_count(pool, id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Fetch the currently active site-default domain.
+pub async fn active_default(pool: &Pool) -> AppResult<Option<Domain>> {
+    domain_db::active_default(pool)
+        .await
+        .map_err(AppError::from)
 }
 
 #[cfg(test)]

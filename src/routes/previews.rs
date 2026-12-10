@@ -8,7 +8,6 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    db::url_previews::{self, Changes, Image, Preview},
     error::{ApiError, AppError},
     middleware::auth::{CurrentUser, MaybeUser},
     routes::extract::Json,
@@ -19,7 +18,8 @@ use crate::{
     services::{
         audit::{action, Audit},
         settings::PreviewImagePolicy,
-        url_preview as service,
+        url_preview::{self as service, Changes, Image, Preview},
+        urls as url_service,
     },
     state::AppState,
 };
@@ -113,7 +113,7 @@ pub async fn get(
     Path(id): Path<i64>,
 ) -> Result<Json<PreviewDto>, ApiError> {
     service::owned(&state.db, user.user.id, id).await?;
-    Ok(Json(dto(url_previews::find(&state.db, id).await?, &state)))
+    Ok(Json(dto(service::find(&state.db, id).await?, &state)))
 }
 
 pub async fn patch(
@@ -484,10 +484,10 @@ async fn public_image_inner(state: &AppState, key: &str) -> Result<Response, App
     {
         return Err(AppError::not_found());
     }
-    let image = url_previews::image(&state.db, key)
+    let image = service::find_image(&state.db, key)
         .await?
         .ok_or_else(AppError::not_found)?;
-    let url = crate::db::urls::find_by_id(&state.db, image.url_id)
+    let url = url_service::find_by_id(&state.db, image.url_id)
         .await?
         .ok_or_else(AppError::not_found)?;
     if !url.state().is_reachable()

@@ -6,7 +6,6 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::db::urls::{self, Url, UrlState};
 use crate::error::{AppError, Result};
 use crate::i18n;
 use crate::middleware::auth::ClientInfo;
@@ -17,6 +16,8 @@ use crate::services::cookies;
 use crate::services::metrics::RedirectOutcome;
 use crate::services::redirect_mode::RedirectMode;
 use crate::services::theme::{self, ThemeView};
+use crate::services::url_preview;
+use crate::services::urls::{self, Url, UrlState};
 use crate::services::{password, target, unlock};
 use crate::state::AppState;
 use crate::themed_page;
@@ -152,7 +153,7 @@ async fn redirect_inner(
             RedirectOutcome::Gone,
         )),
         UrlState::Active => {
-            let preview = crate::db::url_previews::find(&state.db, url.id).await?;
+            let preview = url_preview::find(&state.db, url.id).await?;
             if crate::services::ua::is_social_preview(client.user_agent.as_deref()) {
                 if let Some(preview) = preview.as_ref() {
                     let page = SocialPreviewPage {

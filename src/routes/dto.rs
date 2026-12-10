@@ -2,12 +2,10 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::db::sessions::Session;
-use crate::db::tags::TagWithCount;
-use crate::db::urls::{Url, UrlState};
-use crate::db::users::User;
+use crate::services::auth::{Session, User};
 use crate::services::limits::Limits;
 use crate::services::time;
+use crate::services::urls::{TagWithCount, Url, UrlState};
 
 /// Deserialize `Option<Option<T>>` so that a missing field and an explicit
 /// `null` mean different things in `PATCH` payloads.

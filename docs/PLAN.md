@@ -39,7 +39,7 @@
 | P20 Editable guest destination allowlist | ✅ Done | `b36a1e3 ✨ feat(public): add an editable guest destination allowlist` |
 | P21 SNS preview cards | ✅ Done | `b92a2b8 ✨ feat(previews): customise social sharing cards` |
 | P22 PostgreSQL backend (v1.9) | ✅ Done | See `git log` (`$N` placeholders, `Any` pool, PostgreSQL baseline, CI job, compose overlay) |
-| P23 Agent reliability framework (P23.0–P23.4) | 🚧 In progress | Design docs (`docs/RELIABILITY.md`), static guards (`tests/architecture.rs`), tiered `scripts/check.sh`, `src/model/` refinement types, `WriteTx`, `scripts/codemods/`, `Clock`/`Rng` injection, `proptest`, OpenAPI payload checks, golden/stateful tests, nightly workflow (`deny`/`mutants`/`fuzz`), TLA+ models (`docs/formal/`), expanded `/metrics` and `debug_assert!` invariants |
+| P23 Agent reliability framework (P23.0–P23.5) | ✅ Done | Design docs (`docs/RELIABILITY.md`), static guards (`tests/architecture.rs`), tiered `scripts/check.sh`, `src/model/` refinement types, `WriteTx`, `scripts/codemods/`, `Clock`/`Rng` injection, `proptest`, OpenAPI payload checks, golden/stateful tests, nightly workflow (`deny`/`mutants`/`fuzz`), TLA+ models (`docs/formal/`), expanded `/metrics`, Agent Evals (`docs/evals/`), `routes -> db` ratchet burn-down (22 → 4) and hotspot module splits |
 
 Acceptance data (v1.0): `cargo test` is all green with 187 tests, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` report no warnings, and all 81 end-to-end checks in `scripts/smoke.sh` pass.
 

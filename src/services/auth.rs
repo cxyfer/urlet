@@ -1,8 +1,8 @@
 //! Authentication flows: registration, login, sessions, password changes.
 
 use crate::config::Config;
-use crate::db::sessions::Session;
-use crate::db::users::User;
+pub use crate::db::sessions::Session;
+pub use crate::db::users::User;
 use crate::db::Pool;
 use crate::db::{invites, login_attempts, sessions, users};
 use crate::error::{AppError, Result};
@@ -512,6 +512,64 @@ pub async fn resolve_api_token(
     }
     let _ = crate::db::tokens::touch_last_used(pool, record.id, &time::now_iso()).await;
     Ok(Some((record, user)))
+}
+
+/// Update the signed-in user's display name, record an audit entry and return the refreshed account.
+pub async fn update_display_name(
+    pool: &Pool,
+    user: &User,
+    display_name: Option<&str>,
+    ip_hash: Option<String>,
+) -> Result<User> {
+    if let Some(name) = display_name {
+        validate_display_name(name)?;
+    }
+    let normalized = display_name.map(str::trim).filter(|name| !name.is_empty());
+
+    users::set_display_name(pool, user.id, normalized)
+        .await
+        .map_err(AppError::from)?;
+    Audit::new(action::PROFILE_UPDATED)
+        .actor(user.id, &user.role)
+        .target(target::USER, user.id)
+        .ip_hash(ip_hash)
+        .record(pool)
+        .await;
+
+    users::find_by_id(pool, user.id)
+        .await
+        .map_err(AppError::from)?
+        .ok_or_else(AppError::not_found)
+}
+
+/// List all sessions belonging to a user.
+pub async fn list_sessions(pool: &Pool, user_id: i64) -> Result<Vec<Session>> {
+    sessions::list_for_user(pool, user_id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Revoke one session owned by `user` and emit an audit entry.
+pub async fn revoke_owned_session(
+    pool: &Pool,
+    user: &User,
+    session_id: i64,
+    ip_hash: Option<String>,
+) -> Result<()> {
+    let revoked = sessions::revoke_owned(pool, session_id, user.id, &time::now_iso())
+        .await
+        .map_err(AppError::from)?;
+    if !revoked {
+        return Err(AppError::not_found());
+    }
+    Audit::new(action::AUTH_SESSION_REVOKED)
+        .actor(user.id, &user.role)
+        .target(target::USER, user.id)
+        .metadata(serde_json::json!({ "session_id": session_id }))
+        .ip_hash(ip_hash)
+        .record(pool)
+        .await;
+    Ok(())
 }
 
 #[cfg(test)]

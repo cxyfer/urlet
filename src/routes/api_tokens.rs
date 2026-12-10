@@ -6,10 +6,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::db::tokens::ApiToken;
 use crate::error::ApiError;
 use crate::middleware::auth::{ClientInfo, CurrentUser};
-use crate::services::{time, tokens};
+use crate::services::time;
+use crate::services::tokens::{self, ApiToken};
 use crate::state::AppState;
 
 /// Public representation of a token (never the secret).
