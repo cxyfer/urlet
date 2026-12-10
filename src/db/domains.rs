@@ -7,7 +7,7 @@
 use crate::db::Pool;
 use sqlx::FromRow;
 
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 /// Domain lifecycle values stored in `domains.status`.
 pub mod status {

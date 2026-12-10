@@ -19,7 +19,7 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 
 use crate::error::{AppError, Result};
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 /// How a migration must be executed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

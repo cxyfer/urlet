@@ -3,7 +3,7 @@
 use crate::db::Pool;
 use sqlx::FromRow;
 
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 /// Address of the reserved Guest account that owns anonymous links.
 ///

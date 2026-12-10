@@ -402,20 +402,41 @@ fn assert_ratchet(
 }
 
 /// Existing reverse imports `src/db/* -> crate::services::*`.
-/// This list may only shrink (targeted for elimination in P23.2).
-const ALLOWED_DB_SERVICE_IMPORTS: &[(&str, usize)] = &[
-    ("src/db/audit.rs", 1),
-    ("src/db/custom_themes.rs", 2),
-    ("src/db/domains.rs", 1),
-    ("src/db/invites.rs", 2),
-    ("src/db/migrate.rs", 1),
-    ("src/db/settings.rs", 2),
-    ("src/db/tags.rs", 1),
-    ("src/db/themes.rs", 1),
-    ("src/db/urls.rs", 1),
-    ("src/db/user_groups.rs", 1),
-    ("src/db/users.rs", 1),
-];
+/// Eliminated in P23.2; kept as an empty ratchet so reverse imports can never creep back.
+const ALLOWED_DB_SERVICE_IMPORTS: &[(&str, usize)] = &[];
+
+#[test]
+fn model_is_bottom_layer_without_upward_imports() {
+    const FORBIDDEN_PREFIXES: &[&str] = &[
+        "crate::db::",
+        "crate::services::",
+        "crate::routes::",
+        "crate::middleware::",
+        "crate::state::",
+    ];
+    let files = collect_files(Path::new("src/model"), "rs");
+    assert!(
+        files.len() >= 4,
+        "[ARCH-BOUNDARY-MODEL] expected at least 4 files under src/model/, found {}",
+        files.len()
+    );
+    let mut violations = Vec::new();
+    for rel in files {
+        let source = fs::read_to_string(repo_root().join(&rel)).expect("read model source");
+        for (line_no, line) in production_lines(&source) {
+            for prefix in FORBIDDEN_PREFIXES {
+                if line.contains(prefix) {
+                    violations.push(format!("{rel}:{line_no}: `{}`", line.trim()));
+                }
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "[ARCH-BOUNDARY-MODEL] src/model/ sits at the bottom of the dependency DAG and must never import db/services/routes/middleware/state:\n  {}",
+        violations.join("\n  ")
+    );
+}
 
 #[test]
 fn db_does_not_import_routes_and_obeys_services_ratchet() {

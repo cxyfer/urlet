@@ -6,8 +6,8 @@
 //! custom theme behaves exactly like a compiled one once it is registered.
 
 use crate::db::Pool;
-use crate::services::theme::ThemeAppearance;
-use crate::services::time::now_iso;
+use crate::model::theme::ThemeAppearance;
+use crate::model::time::now_iso;
 
 type ThemeTuple = (
     i64,

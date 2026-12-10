@@ -3,7 +3,9 @@
 use crate::db::Pool;
 use sqlx::FromRow;
 
-use crate::services::time;
+use crate::model::{
+    time, LinkStatus, RedirectMode, RedirectType, SplashDelay, ValidSlug, ValidatedTargetUrl,
+};
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Url {
@@ -118,16 +120,16 @@ impl Url {
 pub struct NewUrl {
     pub user_id: i64,
     pub domain_id: i64,
-    pub slug: String,
-    pub target_url: String,
+    pub slug: ValidSlug,
+    pub target_url: ValidatedTargetUrl,
     pub title: Option<String>,
     pub notes: Option<String>,
     pub password_hash: Option<String>,
     pub expires_at: Option<String>,
     pub max_clicks: Option<i64>,
-    pub redirect_type: i64,
-    pub redirect_mode: String,
-    pub splash_delay_seconds: i64,
+    pub redirect_type: RedirectType,
+    pub redirect_mode: RedirectMode,
+    pub splash_delay_seconds: SplashDelay,
     pub splash_title: Option<String>,
     pub splash_message: Option<String>,
     pub is_custom_slug: bool,
@@ -153,16 +155,16 @@ pub async fn create(pool: &Pool, new_url: &NewUrl) -> Result<i64, sqlx::Error> {
     )
     .bind(new_url.user_id)
     .bind(new_url.domain_id)
-    .bind(&new_url.slug)
-    .bind(&new_url.target_url)
+    .bind(new_url.slug.as_str())
+    .bind(new_url.target_url.as_str())
     .bind(new_url.title.as_deref())
     .bind(new_url.notes.as_deref())
     .bind(new_url.password_hash.as_deref())
     .bind(new_url.expires_at.as_deref())
     .bind(new_url.max_clicks)
-    .bind(new_url.redirect_type)
-    .bind(&new_url.redirect_mode)
-    .bind(new_url.splash_delay_seconds)
+    .bind(new_url.redirect_type.code())
+    .bind(new_url.redirect_mode.as_str())
+    .bind(new_url.splash_delay_seconds.seconds())
     .bind(new_url.splash_title.as_deref())
     .bind(new_url.splash_message.as_deref())
     .bind(i64::from(new_url.is_custom_slug))
@@ -198,16 +200,16 @@ pub async fn create_within_quota(
     )
     .bind(new_url.user_id)
     .bind(new_url.domain_id)
-    .bind(&new_url.slug)
-    .bind(&new_url.target_url)
+    .bind(new_url.slug.as_str())
+    .bind(new_url.target_url.as_str())
     .bind(new_url.title.as_deref())
     .bind(new_url.notes.as_deref())
     .bind(new_url.password_hash.as_deref())
     .bind(new_url.expires_at.as_deref())
     .bind(new_url.max_clicks)
-    .bind(new_url.redirect_type)
-    .bind(&new_url.redirect_mode)
-    .bind(new_url.splash_delay_seconds)
+    .bind(new_url.redirect_type.code())
+    .bind(new_url.redirect_mode.as_str())
+    .bind(new_url.splash_delay_seconds.seconds())
     .bind(new_url.splash_title.as_deref())
     .bind(new_url.splash_message.as_deref())
     .bind(i64::from(new_url.is_custom_slug))
@@ -297,19 +299,19 @@ pub async fn slug_taken_excluding(
 #[derive(Debug, Clone, Default)]
 pub struct UrlUpdate {
     pub domain_id: Option<i64>,
-    pub slug: Option<String>,
-    pub target_url: Option<String>,
+    pub slug: Option<ValidSlug>,
+    pub target_url: Option<ValidatedTargetUrl>,
     pub title: Option<Option<String>>,
     pub notes: Option<Option<String>>,
     pub password_hash: Option<Option<String>>,
     pub expires_at: Option<Option<String>>,
     pub max_clicks: Option<Option<i64>>,
-    pub redirect_type: Option<i64>,
-    pub redirect_mode: Option<String>,
-    pub splash_delay_seconds: Option<i64>,
+    pub redirect_type: Option<RedirectType>,
+    pub redirect_mode: Option<RedirectMode>,
+    pub splash_delay_seconds: Option<SplashDelay>,
     pub splash_title: Option<Option<String>>,
     pub splash_message: Option<Option<String>>,
-    pub status: Option<String>,
+    pub status: Option<LinkStatus>,
     /// Administrator lock: `Some(Some(at))` sets it, `Some(None)` clears it.
     pub admin_disabled_at: Option<Option<String>>,
     pub is_custom_slug: Option<bool>,
@@ -363,10 +365,10 @@ pub async fn update(
         set!(domain_id, Bind::Int(value));
     }
     if let Some(value) = &changes.slug {
-        set!(slug, Bind::Text(value.clone()));
+        set!(slug, Bind::Text(value.as_str().to_string()));
     }
     if let Some(value) = &changes.target_url {
-        set!(target_url, Bind::Text(value.clone()));
+        set!(target_url, Bind::Text(value.as_str().to_string()));
     }
     if let Some(value) = &changes.title {
         set!(title, Bind::OptText(value.clone()));
@@ -384,13 +386,13 @@ pub async fn update(
         set!(max_clicks, Bind::OptInt(*value));
     }
     if let Some(value) = changes.redirect_type {
-        set!(redirect_type, Bind::Int(value));
+        set!(redirect_type, Bind::Int(value.code()));
     }
-    if let Some(value) = &changes.redirect_mode {
-        set!(redirect_mode, Bind::Text(value.clone()));
+    if let Some(value) = changes.redirect_mode {
+        set!(redirect_mode, Bind::Text(value.as_str().to_string()));
     }
     if let Some(value) = changes.splash_delay_seconds {
-        set!(splash_delay_seconds, Bind::Int(value));
+        set!(splash_delay_seconds, Bind::Int(value.seconds()));
     }
     if let Some(value) = &changes.splash_title {
         set!(splash_title, Bind::OptText(value.clone()));
@@ -398,8 +400,8 @@ pub async fn update(
     if let Some(value) = &changes.splash_message {
         set!(splash_message, Bind::OptText(value.clone()));
     }
-    if let Some(value) = &changes.status {
-        set!(status, Bind::Text(value.clone()));
+    if let Some(value) = changes.status {
+        set!(status, Bind::Text(value.as_str().to_string()));
     }
     if let Some(value) = &changes.admin_disabled_at {
         set!(admin_disabled_at, Bind::OptText(value.clone()));
@@ -417,7 +419,7 @@ pub async fn update(
     sql.push_str(" AND deleted_at IS NULL");
     // 擁有者路徑（有 user_id）不得讓被管理員鎖定的連結恢復啟用；
     // 條件寫在 UPDATE 內，才不會與管理員的停用操作競爭。
-    if user_id.is_some() && changes.status.as_deref() == Some("active") {
+    if user_id.is_some() && changes.status == Some(LinkStatus::Active) {
         sql.push_str(" AND admin_disabled_at IS NULL");
     }
 

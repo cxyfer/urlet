@@ -11,7 +11,7 @@
 //! already admitted someone keeps it. Periods are calendar based: the counter
 //! resets on its own at the next boundary, with no scheduled job.
 
-use crate::db::{Connection, Pool};
+use crate::db::{Pool, WriteTx};
 use std::collections::HashMap;
 
 use crate::db::invite_issuance;
@@ -116,14 +116,14 @@ impl InviteQuota {
     /// exhausted. `quota.limit == 0` always grants.
     pub async fn reserve(
         self,
-        conn: &mut Connection,
+        tx: &mut WriteTx,
         group_id: Option<i64>,
         actor_id: Option<i64>,
         now: OffsetDateTime,
     ) -> Result<Option<i64>> {
         let window_start = self.period.window_start(now);
         invite_issuance::reserve(
-            conn,
+            tx,
             group_id,
             actor_id,
             self.limit,

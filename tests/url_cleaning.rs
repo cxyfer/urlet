@@ -103,7 +103,12 @@ async fn settings_are_admin_only_atomic_and_survive_reload() {
     assert_eq!(reloaded.site_name(), "urlet");
     assert_eq!(
         reloaded
-            .clean_target("https://a.example.com/?id=2&ref=x&utm_source=y".into())
+            .clean_target(
+                urlet::model::ValidatedTargetUrl::parse(
+                    "https://a.example.com/?id=2&ref=x&utm_source=y"
+                )
+                .expect("valid target")
+            )
             .unwrap(),
         "https://a.example.com/?id=2"
     );
@@ -391,5 +396,10 @@ async fn startup_seeds_missing_cleanup_keys_without_overwriting_existing_setting
     assert_eq!(reloaded.site_name(), "Existing site");
     assert!(!reloaded.url_cleaning_enabled());
     assert_eq!(reloaded.url_cleaning_rules(), "");
-    assert_eq!(reloaded.clean_target(ORIGINAL.into()).unwrap(), ORIGINAL);
+    assert_eq!(
+        reloaded
+            .clean_target(urlet::model::ValidatedTargetUrl::parse(ORIGINAL).expect("valid target"))
+            .unwrap(),
+        ORIGINAL
+    );
 }

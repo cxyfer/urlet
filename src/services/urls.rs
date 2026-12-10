@@ -6,6 +6,7 @@ use crate::db::urls::{self, NewUrl, Url, UrlState, UrlUpdate};
 use crate::db::users::User;
 use crate::db::Pool;
 use crate::error::{AppError, Result};
+use crate::model::{LinkStatus, RedirectType, SplashDelay, ValidSlug};
 use crate::services::audit::{action, target, Audit};
 use crate::services::domain_policy;
 use crate::services::limits::{self, blocked};
@@ -127,15 +128,9 @@ pub struct UpdateInput {
     pub status: Option<String>,
 }
 
-/// Validate a redirect type.
-pub fn validate_redirect_type(value: i64) -> Result<i64> {
-    match value {
-        301 | 302 | 307 | 308 => Ok(value),
-        _ => Err(AppError::validation(
-            "redirect_type",
-            "redirect type must be 301, 302, 307 or 308",
-        )),
-    }
+/// Validate a redirect type into a [`RedirectType`].
+pub fn validate_redirect_type(value: i64) -> Result<RedirectType> {
+    RedirectType::parse(value)
 }
 
 /// Validate an expiry timestamp and normalise it to the storage format.
@@ -375,7 +370,7 @@ impl UrlContext<'_> {
         ensure_mode_allowed(limits.redirect_mode_policy, redirect_mode)?;
         let splash_delay_seconds = match input.splash_delay_seconds {
             Some(value) => redirect_mode::validate_delay(value)?,
-            None => redirect_mode::DEFAULT_DELAY,
+            None => SplashDelay::DEFAULT,
         };
         let splash_title = match input.splash_title.as_deref() {
             Some(raw) => redirect_mode::validate_title(raw)?,
@@ -413,7 +408,7 @@ impl UrlContext<'_> {
         let (slug, is_custom) = match custom_slug {
             Some(custom) => {
                 let custom = slug::validate(custom)?;
-                if urls::slug_taken(self.pool, domain_id, &custom)
+                if urls::slug_taken(self.pool, domain_id, custom.as_str())
                     .await
                     .map_err(AppError::from)?
                 {
@@ -437,7 +432,7 @@ impl UrlContext<'_> {
         };
         let redirect_type = match input.redirect_type {
             Some(value) => validate_redirect_type(value)?,
-            None => self.settings.default_redirect_type(),
+            None => RedirectType::from_db(self.settings.default_redirect_type()),
         };
         let title = match input.title.as_deref() {
             Some(raw) => validate_title(raw)?,
@@ -460,7 +455,7 @@ impl UrlContext<'_> {
             expires_at,
             max_clicks,
             redirect_type,
-            redirect_mode: redirect_mode.as_str().to_string(),
+            redirect_mode,
             splash_delay_seconds,
             splash_title,
             splash_message,
@@ -469,12 +464,12 @@ impl UrlContext<'_> {
         let inserted = if quota > 0 {
             urls::create_within_quota(self.pool, &new_url, quota)
                 .await
-                .map_err(|err| map_url_insert_error(err, &slug))?
+                .map_err(|err| map_url_insert_error(err, slug.as_str()))?
         } else {
             Some(
                 urls::create(self.pool, &new_url)
                     .await
-                    .map_err(|err| map_url_insert_error(err, &slug))?,
+                    .map_err(|err| map_url_insert_error(err, slug.as_str()))?,
             )
         };
         let Some(url_id) = inserted else {
@@ -550,7 +545,7 @@ impl UrlContext<'_> {
                 if custom != url.slug && !limits.allow_custom_slug {
                     return Err(AppError::forbidden(blocked::CUSTOM_SLUG));
                 }
-                if urls::slug_taken_excluding(self.pool, target_domain.id, &custom, url.id)
+                if urls::slug_taken_excluding(self.pool, target_domain.id, custom.as_str(), url.id)
                     .await
                     .map_err(AppError::from)?
                 {
@@ -654,7 +649,7 @@ impl UrlContext<'_> {
             if mode.as_str() != url.redirect_mode {
                 ensure_mode_allowed(limits.redirect_mode_policy, mode)?;
             }
-            changes.redirect_mode = Some(mode.as_str().to_string());
+            changes.redirect_mode = Some(mode);
         }
         if let Some(value) = input.splash_delay_seconds {
             changes.splash_delay_seconds = Some(redirect_mode::validate_delay(value)?);
@@ -673,16 +668,10 @@ impl UrlContext<'_> {
             });
         }
         if let Some(status) = input.status.as_deref() {
-            let status = status.trim().to_ascii_lowercase();
-            if status != "active" && status != "disabled" {
-                return Err(AppError::validation(
-                    "status",
-                    "status must be 'active' or 'disabled'",
-                ));
-            }
+            let status = LinkStatus::parse(status)?;
             // 管理員停用的連結只有管理員能解除；其餘欄位照常可改，
             // 但連結在解鎖前不會恢復轉址。
-            if status == "active" && url.is_admin_locked() {
+            if status.is_active() && url.is_admin_locked() {
                 return Err(AppError::forbidden(ADMIN_LOCKED));
             }
             changes.status = Some(status);
@@ -709,7 +698,7 @@ impl UrlContext<'_> {
             let affected = urls::update(self.pool, url.id, Some(self.actor.id), &changes)
                 .await
                 .map_err(|err| {
-                    if is_unique_violation(&err) {
+                    if crate::db::is_unique_violation(&err) {
                         AppError::conflict(format!(
                             "that slug is already taken on {}",
                             target_domain.hostname
@@ -722,7 +711,7 @@ impl UrlContext<'_> {
                 // 與管理員的停用競爭時，條件式 UPDATE 會落空，要回報鎖定而非查無此連結。
                 // 重查之前管理員恰好又解鎖的話，這裡會回 404；那是極窄的競態，
                 // 連結當下確實已不處於鎖定，擁有者重送即可。
-                if changes.status.as_deref() == Some("active") {
+                if changes.status == Some(LinkStatus::Active) {
                     let locked = urls::find_owned(self.pool, url.id, self.actor.id)
                         .await
                         .map_err(AppError::from)?
@@ -823,7 +812,7 @@ impl UrlContext<'_> {
         match bulk_action {
             BulkAction::Enable => {
                 let changes = UrlUpdate {
-                    status: Some("active".to_string()),
+                    status: Some(LinkStatus::Active),
                     ..Default::default()
                 };
                 for &id in &unique_ids {
@@ -839,7 +828,7 @@ impl UrlContext<'_> {
             }
             BulkAction::Disable => {
                 let changes = UrlUpdate {
-                    status: Some("disabled".to_string()),
+                    status: Some(LinkStatus::Disabled),
                     ..Default::default()
                 };
                 for &id in &unique_ids {
@@ -937,11 +926,11 @@ impl UrlContext<'_> {
     }
 
     /// Allocate a random slug that is not taken yet on `domain_id`.
-    async fn allocate_slug(&self, domain_id: i64) -> Result<String> {
+    async fn allocate_slug(&self, domain_id: i64) -> Result<ValidSlug> {
         let length = self.settings.default_slug_length();
         for _ in 0..SLUG_RETRIES {
             let candidate = slug::generate(length);
-            if !urls::slug_taken(self.pool, domain_id, &candidate)
+            if !urls::slug_taken(self.pool, domain_id, candidate.as_str())
                 .await
                 .map_err(AppError::from)?
             {
@@ -951,7 +940,7 @@ impl UrlContext<'_> {
         // Extremely unlikely; fall back to a longer slug before giving up.
         for _ in 0..SLUG_RETRIES {
             let candidate = slug::generate(length + 4);
-            if !urls::slug_taken(self.pool, domain_id, &candidate)
+            if !urls::slug_taken(self.pool, domain_id, candidate.as_str())
                 .await
                 .map_err(AppError::from)?
             {
@@ -1062,13 +1051,9 @@ pub fn state_of(url: &Url) -> UrlState {
     url.state()
 }
 
-pub(crate) fn is_unique_violation(err: &sqlx::Error) -> bool {
-    crate::db::is_unique_violation(err)
-}
-
 /// Turn a unique-index violation on insert into the user-facing conflict.
 fn map_url_insert_error(err: sqlx::Error, slug: &str) -> AppError {
-    if is_unique_violation(&err) {
+    if crate::db::is_unique_violation(&err) {
         AppError::conflict(format!("the slug '{slug}' is already taken"))
     } else {
         AppError::from(err)

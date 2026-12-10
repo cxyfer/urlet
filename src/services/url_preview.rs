@@ -55,14 +55,14 @@ pub fn image_url(raw: &str) -> Result<Option<String>> {
         return Err(invalid());
     }
     let validated = target::validate(raw).map_err(|_| invalid())?;
-    let authority = validated[8..]
+    let authority = validated.as_str()[8..]
         .split(['/', '?', '#'])
         .next()
         .unwrap_or_default();
     if authority.contains('@') {
         return Err(invalid());
     }
-    Ok(Some(validated))
+    Ok(Some(validated.into_string()))
 }
 
 /// 先限制大小，再於 blocking worker 解碼；不相信副檔名與上傳 MIME。

@@ -222,7 +222,7 @@ impl AuthContext<'_> {
         .await
         .map_err(|err| {
             // The unique index is the last line of defence against a race.
-            if is_unique_violation(&err) {
+            if crate::db::is_unique_violation(&err) {
                 AppError::conflict("an account with this email already exists")
             } else {
                 AppError::from(err)
@@ -512,11 +512,6 @@ pub async fn resolve_api_token(
     }
     let _ = crate::db::tokens::touch_last_used(pool, record.id, &time::now_iso()).await;
     Ok(Some((record, user)))
-}
-
-/// SQLite reports constraint violations as a database error with code 2067.
-fn is_unique_violation(err: &sqlx::Error) -> bool {
-    crate::db::is_unique_violation(err)
 }
 
 #[cfg(test)]

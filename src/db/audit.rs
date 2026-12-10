@@ -42,7 +42,7 @@ pub async fn insert(pool: &Pool, entry: &NewAuditLog) -> Result<(), sqlx::Error>
     .bind(entry.target_id.as_deref())
     .bind(entry.metadata.as_deref())
     .bind(entry.ip_hash.as_deref())
-    .bind(crate::services::time::now_iso())
+    .bind(crate::model::time::now_iso())
     .execute(pool)
     .await?;
     Ok(())

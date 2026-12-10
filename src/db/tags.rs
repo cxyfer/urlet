@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use sqlx::{query_as, FromRow};
 
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Tag {

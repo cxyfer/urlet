@@ -7,7 +7,7 @@
 //! visitors see.
 
 use crate::db::Pool;
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 /// One row of the `themes` table.
 #[derive(Debug, Clone)]

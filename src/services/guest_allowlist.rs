@@ -1,8 +1,10 @@
 //! 訪客目標白名單：精確主機或萬用子網域與選填的路徑前綴，不抓取目標內容。
 
+use crate::model::link::ValidatedTargetUrl;
+use crate::model::rules::DEFAULT_GUEST_ALLOWLIST_RULES;
 use crate::services::domains;
 
-pub const DEFAULT_RULES: &str = include_str!("guest_allowlist.txt");
+pub const DEFAULT_RULES: &str = DEFAULT_GUEST_ALLOWLIST_RULES;
 pub const MAX_RULES: usize = 200;
 pub const MAX_BYTES: usize = 16_384;
 pub const BLOCKED: &str = "guests may only shorten destinations on the allowed list";
@@ -104,9 +106,9 @@ pub fn normalize(raw: &str) -> Result<String, &'static str> {
     Ok(rules.join("\n"))
 }
 
-/// `target` 必須先通過一般目標網址驗證。未命中、解析失敗或不明確的輸入皆拒絕。
-pub fn allows(rules: &str, target: &str) -> bool {
-    let Ok(url) = url::Url::parse(target) else {
+/// 僅接受已通過一般目標網址驗證的 [`ValidatedTargetUrl`]。未命中、解析失敗或不明確的輸入皆拒絕。
+pub fn allows(rules: &str, target: &ValidatedTargetUrl) -> bool {
+    let Ok(url) = url::Url::parse(target.as_str()) else {
         return false;
     };
     if !matches!(url.scheme(), "http" | "https")
@@ -125,6 +127,10 @@ pub fn allows(rules: &str, target: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn allows_str(rules: &str, raw: &str) -> bool {
+        ValidatedTargetUrl::parse(raw).is_ok_and(|target| allows(rules, &target))
+    }
 
     #[test]
     fn normalizes_only_hosts_and_preserves_case_sensitive_paths() {
@@ -182,7 +188,7 @@ mod tests {
             "HTTP://EXAMPLE.COM:80/x",
             "https://example.com.:443/x",
         ] {
-            assert!(allows("example.com", target), "{target}");
+            assert!(allows_str("example.com", target), "{target}");
         }
         for target in [
             "https://sub.example.com",
@@ -195,10 +201,10 @@ mod tests {
             "https://example.com%2eevil.test",
             "not a URL",
         ] {
-            assert!(!allows("example.com", target), "{target}");
+            assert!(!allows_str("example.com", target), "{target}");
         }
-        assert!(!allows("", "https://example.com"));
-        assert!(!allows("invalid rule", "https://example.com"));
+        assert!(!allows_str("", "https://example.com"));
+        assert!(!allows_str("invalid rule", "https://example.com"));
     }
 
     #[test]
@@ -207,7 +213,7 @@ mod tests {
             "https://example.com/Case",
             "https://example.com/Case/article?q=1#part",
         ] {
-            assert!(allows("example.com/Case", target), "{target}");
+            assert!(allows_str("example.com/Case", target), "{target}");
         }
         for target in [
             "https://example.com/case",
@@ -220,10 +226,10 @@ mod tests {
             "https://example.com/Case/a%5Cb",
             "https://example.com/Case//other",
         ] {
-            assert!(!allows("example.com/Case", target), "{target}");
+            assert!(!allows_str("example.com/Case", target), "{target}");
         }
-        assert!(!allows("example.com/Case/", "https://example.com/Case"));
-        assert!(allows(
+        assert!(!allows_str("example.com/Case/", "https://example.com/Case"));
+        assert!(allows_str(
             "example.com/Case/",
             "https://example.com/Case/Article"
         ));
@@ -240,7 +246,7 @@ mod tests {
             "https://en.m.wikipedia.org/wiki/Rust",
             "HTTPS://JA.WIKIPEDIA.ORG.:443/wiki/Rust",
         ] {
-            assert!(allows("*.wikipedia.org", target), "{target}");
+            assert!(allows_str("*.wikipedia.org", target), "{target}");
         }
         for target in [
             "https://wikipedia.org/wiki/Rust",
@@ -252,9 +258,9 @@ mod tests {
             "https://evil.test@zh.wikipedia.org/wiki/Rust",
             "https://zh.wikipedia.org:8443/wiki/Rust",
         ] {
-            assert!(!allows("*.wikipedia.org", target), "{target}");
+            assert!(!allows_str("*.wikipedia.org", target), "{target}");
         }
-        assert!(allows(
+        assert!(allows_str(
             "*.wikipedia.org\nwikipedia.org",
             "https://wikipedia.org"
         ));
@@ -263,7 +269,10 @@ mod tests {
     #[test]
     fn wildcard_rules_preserve_path_restrictions() {
         let rules = "*.example.com/Case/";
-        assert!(allows(rules, "https://a.b.example.com/Case/article?q=1#x"));
+        assert!(allows_str(
+            rules,
+            "https://a.b.example.com/Case/article?q=1#x"
+        ));
         for target in [
             "https://example.com/Case/article",
             "https://a.example.com/Case",
@@ -276,7 +285,7 @@ mod tests {
             "https://a.example.com/Case/%252e%252e/redirect",
             "https://a.example.com/Case//other",
         ] {
-            assert!(!allows(rules, target), "{target}");
+            assert!(!allows_str(rules, target), "{target}");
         }
     }
 
@@ -319,7 +328,7 @@ mod tests {
             "https://support.apple.com/zh-tw",
             "https://support.microsoft.com/zh-tw",
         ] {
-            assert!(allows(DEFAULT_RULES, target), "{target}");
+            assert!(allows_str(DEFAULT_RULES, target), "{target}");
         }
         for target in [
             "https://youtube.com.evil.test/watch?v=123",
@@ -333,7 +342,7 @@ mod tests {
             "https://support.apple.com.evil.test/",
             "https://unlisted.example/",
         ] {
-            assert!(!allows(DEFAULT_RULES, target), "{target}");
+            assert!(!allows_str(DEFAULT_RULES, target), "{target}");
         }
         assert_eq!(
             DEFAULT_RULES
