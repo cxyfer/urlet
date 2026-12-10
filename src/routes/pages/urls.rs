@@ -441,6 +441,7 @@ pub async fn create(
         settings: &state.settings,
         actor: &current.user,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     };
 
     // A malformed number is reported, never dropped: the link would otherwise
@@ -818,6 +819,7 @@ pub async fn update(
         settings: &state.settings,
         actor: &current.user,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     };
 
     let existing = match context.find_owned(id).await {
@@ -1016,6 +1018,7 @@ pub async fn delete(
         settings: &state.settings,
         actor: &current.user,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     };
 
     Ok(match context.find_owned(id).await {
@@ -1087,6 +1090,7 @@ pub async fn bulk(
         settings: &state.settings,
         actor: &current.user,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     };
 
     Ok(match context.bulk(action, &ids, tag.as_deref()).await {
@@ -1126,6 +1130,7 @@ pub async fn extend(
         settings: &state.settings,
         actor: &current.user,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     };
     let Ok(url) = context.find_owned(id).await else {
         return Ok(redirect_err("/app", "not_found").into_response());

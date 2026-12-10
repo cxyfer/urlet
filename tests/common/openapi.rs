@@ -6,8 +6,8 @@
 use serde_json::Value;
 
 /// Validate `body` against the response schema for `(method, path, status)` in
-/// the embedded English OpenAPI contract.
-pub fn assert_matches_response(method: &str, path: &str, status: u16, body: &Value) {
+/// the embedded English OpenAPI contract, returning every schema mismatch found.
+pub fn validate_response(method: &str, path: &str, status: u16, body: &Value) -> Vec<String> {
     let doc: Value = serde_json::from_str(urlet::assets::OPENAPI_EN).expect("openapi parses");
     let method_lower = method.to_ascii_lowercase();
     let status_key = status.to_string();
@@ -39,9 +39,16 @@ pub fn assert_matches_response(method: &str, path: &str, status: u16, body: &Val
 
     let mut errors = Vec::new();
     validate_value(&doc, schema, body, "$", &mut errors);
+    errors
+}
+
+/// Validate `body` against the response schema for `(method, path, status)` in
+/// the embedded English OpenAPI contract.
+pub fn assert_matches_response(method: &str, path: &str, status: u16, body: &Value) {
+    let errors = validate_response(method, path, status, body);
     assert!(
         errors.is_empty(),
-        "OpenAPI response schema violation for `{method} {path}` ({status_key}):\n  {}\nactual body:\n{}",
+        "OpenAPI response schema violation for `{method} {path}` ({status}):\n  {}\nactual body:\n{}",
         errors.join("\n  "),
         serde_json::to_string_pretty(body).unwrap_or_default()
     );
@@ -165,27 +172,30 @@ fn validate_value(
                     }
                 }
             }
-            "string" => {
-                if !value.is_string() {
-                    errors.push(format!("{path}: expected string, got {value}"));
-                }
-            }
-            "integer" => {
-                if !(value.is_i64() || value.is_u64()) {
-                    errors.push(format!("{path}: expected integer, got {value}"));
-                }
-            }
-            "number" => {
-                if !value.is_number() {
-                    errors.push(format!("{path}: expected number, got {value}"));
-                }
-            }
-            "boolean" => {
-                if !value.is_boolean() {
-                    errors.push(format!("{path}: expected boolean, got {value}"));
-                }
-            }
+            "string" => validate_primitive(value.is_string(), "string", value, path, errors),
+            "integer" => validate_primitive(
+                value.is_i64() || value.is_u64(),
+                "integer",
+                value,
+                path,
+                errors,
+            ),
+            "number" => validate_primitive(value.is_number(), "number", value, path, errors),
+            "boolean" => validate_primitive(value.is_boolean(), "boolean", value, path, errors),
+            "null" => validate_primitive(value.is_null(), "null", value, path, errors),
             _ => {}
         }
+    }
+}
+
+fn validate_primitive(
+    ok: bool,
+    expected: &str,
+    value: &Value,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    if !ok {
+        errors.push(format!("{path}: expected {expected}, got {value}"));
     }
 }

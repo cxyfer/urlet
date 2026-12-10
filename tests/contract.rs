@@ -484,4 +484,14 @@ async fn live_api_responses_match_openapi_schemas() {
         assert_eq!(resp.status, StatusCode::OK, "{path}");
         assert_matches_response("GET", path, 200, &resp.json());
     }
+
+    // Negative test: a malformed non-null `group` must NOT pass the
+    // `oneOf: [GroupRefDto, { type: "null" }]` branch of `MeDto`.
+    let mut bad_me = me.json();
+    bad_me["group"] = json!("not-a-group-object");
+    let errors = common::openapi::validate_response("GET", "/api/v1/auth/me", 200, &bad_me);
+    assert!(
+        !errors.is_empty(),
+        "validator must reject a string against `oneOf: [GroupRefDto, {{ type: \"null\" }}]`"
+    );
 }

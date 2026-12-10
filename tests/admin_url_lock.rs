@@ -377,6 +377,7 @@ async fn the_service_reports_a_lock_taken_after_the_read_as_forbidden() {
         settings: &app.state.settings,
         actor: &actor,
         ip_hash: None,
+        rng: app.state.rng.as_ref(),
     };
     let result = context
         .update(

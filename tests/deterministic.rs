@@ -80,3 +80,31 @@ fn seeded_rng_reproduces_identical_slug_sequences() {
 
     assert_eq!(seq_a, seq_b);
 }
+
+#[tokio::test]
+async fn seeded_rng_reproduces_identical_auto_slugs_over_http() {
+    let run = || async {
+        let clock = Arc::new(ManualClock::new(datetime!(2026-06-01 00:00:00 UTC)));
+        let rng = Arc::new(SeededRng::from_seed_u64(0xC0DE_1234));
+        let app = TestApp::spawn_with_runtime(|_| {}, clock, rng).await;
+        let (cookie, _) = app.register("rng-http@example.com", "strongpassword").await;
+
+        let mut slugs = Vec::new();
+        for i in 0..3 {
+            let resp = app
+                .post_json_as(
+                    "/api/v1/urls",
+                    json!({ "target_url": format!("https://example.com/rng/{i}") }),
+                    &cookie,
+                )
+                .await;
+            assert_eq!(resp.status, StatusCode::CREATED);
+            slugs.push(resp.json()["slug"].as_str().expect("slug").to_string());
+        }
+        slugs
+    };
+
+    let first_run = run().await;
+    let second_run = run().await;
+    assert_eq!(first_run, second_run);
+}

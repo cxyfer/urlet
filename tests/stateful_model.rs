@@ -10,7 +10,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
-use common::{delete_as, get, patch_json_as, post_json, TestApp};
+use common::{delete_as, get, get_as, patch_json_as, post_json, TestApp};
 use serde_json::json;
 
 #[derive(Debug, Clone)]
@@ -92,7 +92,7 @@ async fn wait_for_click_count(app: &TestApp, url_id: i64, expected: i64) {
     panic!("timed out waiting for url {url_id} click_count to reach {expected}");
 }
 
-async fn run_model_sequence(seed: u64, steps: usize) {
+async fn run_model_sequence(seed: u64, steps: usize) -> usize {
     let app = TestApp::spawn().await;
     let (admin_cookie, _) = app
         .register("model-admin@example.com", "adminpass123")
@@ -130,6 +130,7 @@ async fn run_model_sequence(seed: u64, steps: usize) {
 
     let mut rng = Rng(seed);
     let mut model = RefModel::new(4);
+    let mut successful_unlocks = 0usize;
 
     for step in 0..steps {
         let op = if model.links.is_empty() {
@@ -359,8 +360,8 @@ async fn run_model_sequence(seed: u64, steps: usize) {
                     .keys()
                     .nth(rng.usize(model.links.len()))
                     .expect("key");
-                let link = model.links.get(&key).expect("link");
-                if let Some(pw) = &link.password {
+                let link = model.links.get_mut(&key).expect("link");
+                if let Some(pw) = link.password.clone() {
                     let try_right = rng.usize(2) == 0;
                     let attempt = if try_right { pw.as_str() } else { "wrong-pw" };
                     let resp = app
@@ -379,10 +380,30 @@ async fn run_model_sequence(seed: u64, steps: usize) {
                         assert_eq!(resp.status, StatusCode::GONE, "seed={seed} step={step}");
                     } else if try_right {
                         assert_eq!(resp.status, StatusCode::OK, "seed={seed} step={step}");
+                        let expected_local = format!("/{}", link.slug);
                         assert_eq!(
                             resp.json()["redirect"].as_str(),
-                            Some(link.target_url.as_str())
+                            Some(expected_local.as_str()),
+                            "seed={seed} step={step}: unlock returns local slug path"
                         );
+                        // Follow the issued unlock cookie to verify the actual redirect & click count.
+                        let unlock_cookie = resp
+                            .header("set-cookie")
+                            .expect("unlock cookie")
+                            .split(';')
+                            .next()
+                            .expect("cookie pair")
+                            .to_string();
+                        let follow = app.send(get_as(&expected_local, &unlock_cookie)).await;
+                        assert_eq!(follow.status, StatusCode::FOUND, "seed={seed} step={step}");
+                        assert_eq!(
+                            follow.header("location").as_deref(),
+                            Some(link.target_url.as_str()),
+                            "seed={seed} step={step}: unlocked GET must redirect to target_url"
+                        );
+                        link.clicks += 1;
+                        wait_for_click_count(&app, link.id, link.clicks).await;
+                        successful_unlocks += 1;
                     } else {
                         assert_eq!(
                             resp.status,
@@ -434,11 +455,17 @@ async fn run_model_sequence(seed: u64, steps: usize) {
         Some(model.live_count() as u64),
         "seed={seed}: live count must match RefModel"
     );
+    successful_unlocks
 }
 
 #[tokio::test]
 async fn stateful_link_lifecycle_matches_reference_model() {
-    for seed in [0x51A7_E001u64, 0x51A7_E002u64, 0x51A7_E003u64] {
-        run_model_sequence(seed, 35).await;
+    let mut total_unlocks = 0usize;
+    for seed in [4u64, 0x51A7_E001, 0x51A7_E002, 0x51A7_E003] {
+        total_unlocks += run_model_sequence(seed, 35).await;
     }
+    assert!(
+        total_unlocks > 0,
+        "stateful traces must exercise at least one successful password unlock"
+    );
 }
