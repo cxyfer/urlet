@@ -77,6 +77,20 @@ mod tests {
         assert!(validate("https://").is_err());
         assert!(validate("https://exa mple.com").is_err());
         assert!(validate(&format!("https://example.com/{}", "a".repeat(MAX_LEN))).is_err());
+        // Scheme-less input whose canonical `https://...` form exceeds MAX_LEN
+        // must also be rejected so canonicalised URLs always re-parse cleanly.
+        let bare_prefix = "example.com/";
+        let too_long_bare = format!("{bare_prefix}{}", "a".repeat(MAX_LEN - bare_prefix.len()));
+        assert_eq!(too_long_bare.chars().count(), MAX_LEN);
+        assert!(validate(&too_long_bare).is_err());
+
+        let exact_bare = format!(
+            "{bare_prefix}{}",
+            "a".repeat(MAX_LEN - "https://".len() - bare_prefix.len())
+        );
+        let validated = validate(&exact_bare).expect("canonical length equals MAX_LEN");
+        assert_eq!(validated.as_str().chars().count(), MAX_LEN);
+        assert_eq!(validate(validated.as_str()).expect("idempotent"), validated);
     }
 
     #[test]

@@ -60,6 +60,12 @@ impl ValidatedTargetUrl {
         }
 
         let candidate = add_missing_scheme(raw);
+        if candidate.chars().count() > MAX_TARGET_URL_LEN {
+            return Err(AppError::validation(
+                "target_url",
+                format!("the URL must be at most {MAX_TARGET_URL_LEN} characters"),
+            ));
+        }
         let (scheme, rest) = candidate.split_once("://").ok_or_else(|| {
             AppError::validation("target_url", "the URL must be absolute (http or https)")
         })?;

@@ -241,6 +241,17 @@ mod tests {
             clean_url("https://example.org/?source=x&id=42", &rules),
             "https://example.org/?id=42"
         );
+        // Near-limit scheme-less URL that passes validation must also clean cleanly.
+        let prefix = "youtube.com/";
+        let suffix = "?si=x";
+        let pad =
+            crate::model::link::MAX_TARGET_URL_LEN - "https://".len() - prefix.len() - suffix.len();
+        let near_limit = format!("{prefix}{}{suffix}", "a".repeat(pad));
+        let cleaned = clean_url(&near_limit, &[]);
+        assert_eq!(
+            cleaned.as_str(),
+            format!("https://{prefix}{}", "a".repeat(pad))
+        );
     }
 
     #[test]
