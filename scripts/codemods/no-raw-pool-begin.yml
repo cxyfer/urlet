@@ -1,0 +1,7 @@
+id: no-raw-pool-begin
+language: Rust
+severity: error
+message: "Do not call `.begin()` directly; use `crate::db::begin_write` for FR-DB-6 write serialisation."
+rule:
+  pattern: $POOL.begin()
+fix: crate::db::begin_write($POOL)

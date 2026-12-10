@@ -585,9 +585,11 @@ async fn invite_only_registration_requires_a_valid_code() {
 
     // Create a single-use invite directly in the database.
     let code = "ABCD2345";
-    let mut conn = app.state.db.acquire().await.expect("connection");
+    let mut tx = urlet::db::begin_write(&app.state.db)
+        .await
+        .expect("write tx");
     urlet::db::invites::create(
-        &mut conn,
+        &mut tx,
         &urlet::db::invites::NewInvite {
             code_hash: &urlet::services::secret::sha256_hex(code),
             code_prefix: code,
@@ -601,6 +603,7 @@ async fn invite_only_registration_requires_a_valid_code() {
     )
     .await
     .expect("invite");
+    tx.commit().await.expect("commit");
 
     let accepted = app
         .post_json(

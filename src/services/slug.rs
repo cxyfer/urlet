@@ -1,49 +1,14 @@
 //! Slug generation and validation.
 
-use rand::Rng;
+use crate::error::Result;
+pub use crate::model::link::{
+    is_reserved_slug as is_reserved, ValidSlug, MAX_SLUG_LEN as MAX_LEN, MIN_SLUG_LEN as MIN_LEN,
+    RESERVED_SLUGS as RESERVED,
+};
 
-use crate::error::{AppError, Result};
-
-/// base62 alphabet used for generated slugs.
-const ALPHABET: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-/// Longest accepted custom slug.
-pub const MAX_LEN: usize = 64;
-/// Shortest accepted slug (custom or generated).
-pub const MIN_LEN: usize = 1;
-
-/// Paths that must never be shadowed by a short link.
-pub const RESERVED: &[&str] = &[
-    "api",
-    "app",
-    "assets",
-    "docs",
-    "health",
-    "healthz",
-    "metrics",
-    "favicon.ico",
-    "favicon.svg",
-    "robots.txt",
-    "sitemap.xml",
-    "static",
-    "admin",
-    "login",
-    "logout",
-    "register",
-    "dashboard",
-    "settings",
-    "account",
-    "urls",
-    "well-known",
-];
-
-/// Generate a random slug of `length` base62 characters.
-pub fn generate(length: usize) -> String {
-    let length = length.clamp(MIN_LEN, MAX_LEN);
-    let mut rng = rand::thread_rng();
-    (0..length)
-        .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
-        .collect()
+/// Generate a random non-reserved slug of `length` base62 characters.
+pub fn generate(length: usize) -> ValidSlug {
+    ValidSlug::generate(length)
 }
 
 /// True when a slug is syntactically valid and not reserved.
@@ -51,40 +16,9 @@ pub fn is_valid(slug: &str) -> bool {
     validate(slug).is_ok()
 }
 
-/// Validate and normalise a user supplied slug.
-pub fn validate(slug: &str) -> Result<String> {
-    let slug = slug.trim();
-    if slug.chars().count() < MIN_LEN {
-        return Err(AppError::validation("slug", "slug must not be empty"));
-    }
-    if slug.chars().count() > MAX_LEN {
-        return Err(AppError::validation(
-            "slug",
-            format!("slug must be at most {MAX_LEN} characters"),
-        ));
-    }
-    if !slug
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return Err(AppError::validation(
-            "slug",
-            "slug may only contain letters, digits, '-' and '_'",
-        ));
-    }
-    if is_reserved(slug) {
-        return Err(AppError::validation(
-            "slug",
-            format!("'{slug}' is a reserved path"),
-        ));
-    }
-    Ok(slug.to_string())
-}
-
-/// Case-insensitive check against the reserved list.
-pub fn is_reserved(slug: &str) -> bool {
-    let lowered = slug.trim().to_ascii_lowercase();
-    RESERVED.iter().any(|reserved| *reserved == lowered)
+/// Validate and normalise a user supplied slug into a [`ValidSlug`].
+pub fn validate(slug: &str) -> Result<ValidSlug> {
+    ValidSlug::parse(slug)
 }
 
 /// Suggest a slug derived from a target URL host, used by the web form.
@@ -96,7 +30,7 @@ pub fn suggest_from_host(host: &str) -> String {
         .take(24)
         .collect();
     if cleaned.is_empty() {
-        generate(7)
+        generate(7).into_string()
     } else {
         cleaned
     }
@@ -111,8 +45,8 @@ mod tests {
         for length in [4, 7, 16] {
             let slug = generate(length);
             assert_eq!(slug.len(), length);
-            assert!(slug.chars().all(|c| c.is_ascii_alphanumeric()));
-            assert!(is_valid(&slug), "{slug} should be valid");
+            assert!(slug.as_str().chars().all(|c| c.is_ascii_alphanumeric()));
+            assert!(is_valid(slug.as_str()), "{slug} should be valid");
         }
     }
 

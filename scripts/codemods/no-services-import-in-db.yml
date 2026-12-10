@@ -1,0 +1,7 @@
+id: no-services-import-in-db
+language: Rust
+severity: error
+message: "src/db/ must not import crate::services::; move shared pure types into crate::model::."
+rule:
+  pattern: crate::services::time::$ITEM
+fix: crate::model::time::$ITEM

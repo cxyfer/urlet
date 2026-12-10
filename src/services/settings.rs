@@ -405,7 +405,10 @@ impl Settings {
     }
 
     /// 同一讀鎖取得開關與規則，避免套用不同設定批次的組合。
-    pub fn clean_target(&self, target: String) -> Result<String> {
+    pub fn clean_target(
+        &self,
+        target: crate::model::ValidatedTargetUrl,
+    ) -> Result<crate::model::ValidatedTargetUrl> {
         let values = self
             .values
             .read()

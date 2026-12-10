@@ -13,7 +13,7 @@
 //! revocation, so creating, redeeming and revoking codes cannot exceed the
 //! per-period limit.
 
-use crate::db::{Connection, Pool};
+use crate::db::{Pool, WriteTx};
 
 /// Try to claim one issuance slot.
 ///
@@ -21,7 +21,7 @@ use crate::db::{Connection, Pool};
 /// group already used every slot of the current period. `group_id = None`
 /// charges the site-wide quota.
 pub async fn reserve(
-    conn: &mut Connection,
+    tx: &mut WriteTx,
     group_id: Option<i64>,
     actor_id: Option<i64>,
     quota: i64,
@@ -42,7 +42,7 @@ pub async fn reserve(
     .bind(group_id)
     .bind(window_start)
     .bind(quota)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut **tx)
     .await?;
     Ok(id)
 }
@@ -52,32 +52,24 @@ pub async fn reserve(
 /// The caller decides whether the code qualifies (see [`crate::db::invites::revoke`]);
 /// a row that was already released, or a legacy invite with no ledger row, is
 /// left untouched. Returns whether a slot was actually released.
-pub async fn release(
-    conn: &mut Connection,
-    invite_id: i64,
-    now: &str,
-) -> Result<bool, sqlx::Error> {
+pub async fn release(tx: &mut WriteTx, invite_id: i64, now: &str) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE invite_issuance SET released_at = $1
           WHERE invite_id = $2 AND released_at IS NULL",
     )
     .bind(now)
     .bind(invite_id)
-    .execute(&mut *conn)
+    .execute(&mut **tx)
     .await?;
     Ok(result.rows_affected() > 0)
 }
 
 /// Link a reserved slot to the invite code it paid for.
-pub async fn attach(
-    conn: &mut Connection,
-    issuance_id: i64,
-    invite_id: i64,
-) -> Result<(), sqlx::Error> {
+pub async fn attach(tx: &mut WriteTx, issuance_id: i64, invite_id: i64) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE invite_issuance SET invite_id = $1 WHERE id = $2")
         .bind(invite_id)
         .bind(issuance_id)
-        .execute(&mut *conn)
+        .execute(&mut **tx)
         .await?;
     Ok(())
 }

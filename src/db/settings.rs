@@ -3,7 +3,7 @@
 use crate::db::Pool;
 use std::collections::HashMap;
 
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 /// Every setting the application understands, with its default value.
 pub const DEFAULTS: &[(&str, &str)] = &[
@@ -51,7 +51,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("guest_allowlist_enabled", "true"),
     (
         "guest_allowlist",
-        crate::services::guest_allowlist::DEFAULT_RULES,
+        crate::model::rules::DEFAULT_GUEST_ALLOWLIST_RULES,
     ),
     ("public_captcha", "true"),
     ("public_rate_limit_per_ip", "20"),

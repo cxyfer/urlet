@@ -2,140 +2,15 @@
 //!
 //! Only `http` and `https` targets are accepted. This is what keeps the
 //! redirector from becoming an open redirector for `javascript:`, `data:` or
-//! `file:` payloads.
+//! `file:` payloads. Validation returns [`ValidatedTargetUrl`] so downstream
+//! cleaners, allowlists and DB writers enforce validation at compile time.
 
-use crate::error::{AppError, Result};
+use crate::error::Result;
+pub use crate::model::link::{host_of, ValidatedTargetUrl, MAX_TARGET_URL_LEN as MAX_LEN};
 
-/// Longest accepted target URL.
-pub const MAX_LEN: usize = 2048;
-
-/// Validate and canonicalise a target URL.
-pub fn validate(raw: &str) -> Result<String> {
-    let raw = raw.trim();
-    if raw.is_empty() {
-        return Err(AppError::validation(
-            "target_url",
-            "a destination URL is required",
-        ));
-    }
-    if raw.chars().count() > MAX_LEN {
-        return Err(AppError::validation(
-            "target_url",
-            format!("the URL must be at most {MAX_LEN} characters"),
-        ));
-    }
-    if raw.chars().any(|c| c.is_control()) {
-        return Err(AppError::validation(
-            "target_url",
-            "the URL must not contain control characters",
-        ));
-    }
-    // Browsers treat `\` as `/` in http(s) URLs, so `https://evil.example\@bank.example`
-    // navigates to evil.example while an authority parser that only splits on
-    // `/ ? #` reads the host as bank.example. The splash page renders that host as
-    // a trust indicator, so a backslash is refused instead of being disambiguated.
-    if raw.contains('\\') {
-        return Err(AppError::validation(
-            "target_url",
-            "the URL must not contain backslashes",
-        ));
-    }
-
-    let candidate = add_missing_scheme(raw);
-    let (scheme, rest) = candidate.split_once("://").ok_or_else(|| {
-        AppError::validation("target_url", "the URL must be absolute (http or https)")
-    })?;
-
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return Err(AppError::validation(
-            "target_url",
-            "only http and https URLs are supported",
-        ));
-    }
-
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    let host = authority.rsplit('@').next().unwrap_or(authority);
-    if host.is_empty() {
-        return Err(AppError::validation(
-            "target_url",
-            "the URL is missing a host",
-        ));
-    }
-    if host.chars().any(char::is_whitespace) {
-        return Err(AppError::validation(
-            "target_url",
-            "the URL must not contain spaces",
-        ));
-    }
-    let host_without_port = host.split(':').next().unwrap_or(host);
-    if host_without_port.is_empty() {
-        return Err(AppError::validation(
-            "target_url",
-            "the URL is missing a host",
-        ));
-    }
-    let looks_like_host = host_without_port == "localhost"
-        || host_without_port.parse::<std::net::IpAddr>().is_ok()
-        || host_without_port.contains('.');
-    if !looks_like_host {
-        return Err(AppError::validation(
-            "target_url",
-            "the URL host must be a domain name, an IP address or localhost",
-        ));
-    }
-
-    Ok(format!(
-        "{}://{}",
-        scheme.to_ascii_lowercase(),
-        lowercase_host(rest)
-    ))
-}
-
-/// Prefix `https://` when the user typed a bare host.
-///
-/// `example.com/x` and `localhost:3000` get a scheme; `javascript:alert(1)` and
-/// `data:text/html,...` do not, so the scheme check downstream rejects them.
-fn add_missing_scheme(raw: &str) -> String {
-    if raw.contains("://") {
-        return raw.to_string();
-    }
-    let head = raw.split(['/', '?', '#']).next().unwrap_or(raw);
-    if let Some((scheme, rest)) = head.split_once(':') {
-        let looks_like_port = !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit());
-        let looks_like_scheme =
-            !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphabetic());
-        if looks_like_scheme && !looks_like_port {
-            return raw.to_string();
-        }
-    }
-    format!("https://{raw}")
-}
-
-/// Lowercase only the authority component; paths are case sensitive.
-///
-/// `\` ends the authority too: a browser reads `https://a.example\@b.example` as
-/// host `a.example` with the path `/@b.example`.
-fn lowercase_host(rest: &str) -> String {
-    match rest.find(['/', '\\', '?', '#']) {
-        Some(index) => format!("{}{}", rest[..index].to_ascii_lowercase(), &rest[index..]),
-        None => rest.to_ascii_lowercase(),
-    }
-}
-
-/// Extract the host of a validated target (used for stats grouping and for the
-/// destination shown on a splash page).
-pub fn host_of(target_url: &str) -> Option<String> {
-    let rest = target_url.split_once("://")?.1;
-    // Split the way a browser does, so a stored row from before the validation
-    // rule still shows the host the visitor is actually sent to.
-    let authority = rest.split(['/', '\\', '?', '#']).next()?;
-    let host = authority.rsplit('@').next()?;
-    let host = host.split(':').next()?;
-    if host.is_empty() {
-        None
-    } else {
-        Some(host.to_ascii_lowercase())
-    }
+/// Validate and canonicalise a target URL into a [`ValidatedTargetUrl`].
+pub fn validate(raw: &str) -> Result<ValidatedTargetUrl> {
+    ValidatedTargetUrl::parse(raw)
 }
 
 #[cfg(test)]

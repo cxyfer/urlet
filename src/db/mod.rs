@@ -42,6 +42,41 @@ pub type Connection = AnyConnection;
 /// A transaction on [`Pool`].
 pub type Transaction = sqlx::Transaction<'static, Any>;
 
+/// A write-serialised database transaction (SPEC FR-DB-6).
+///
+/// Can only be constructed through [`begin_write`], which acquires SQLite's
+/// `BEGIN IMMEDIATE` lock or PostgreSQL's transaction-scoped advisory lock.
+/// Helper functions that require write serialisation accept `&mut WriteTx` so
+/// a caller cannot accidentally pass an unserialised connection or transaction.
+#[derive(Debug)]
+pub struct WriteTx(Transaction);
+
+impl WriteTx {
+    /// Commit the write transaction, releasing the write lock.
+    pub async fn commit(self) -> std::result::Result<(), sqlx::Error> {
+        self.0.commit().await
+    }
+
+    /// Roll back the write transaction, releasing the write lock.
+    pub async fn rollback(self) -> std::result::Result<(), sqlx::Error> {
+        self.0.rollback().await
+    }
+}
+
+impl std::ops::Deref for WriteTx {
+    type Target = Connection;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for WriteTx {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
 /// Advisory-lock key that serialises PostgreSQL write transactions
 /// (FR-DB-6). Any stable 64-bit value works; this one spells `urlet-wr`.
 const WRITE_LOCK_KEY: i64 = 0x75726c65_742d7772;
@@ -331,9 +366,9 @@ async fn open_sqlite_pool(options: SqliteConnectOptions) -> Result<SqlitePool> {
 /// like SQLite's `busy_timeout`, instead of letting waiters hold the pool.
 ///
 /// Read-only transactions should keep [`Pool::begin`].
-pub async fn begin_write(pool: &Pool) -> std::result::Result<Transaction, sqlx::Error> {
+pub async fn begin_write(pool: &Pool) -> std::result::Result<WriteTx, sqlx::Error> {
     match Dialect::of(pool) {
-        Dialect::Sqlite => pool.begin_with("BEGIN IMMEDIATE").await,
+        Dialect::Sqlite => pool.begin_with("BEGIN IMMEDIATE").await.map(WriteTx),
         Dialect::Postgres => {
             let mut tx = pool
                 .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
@@ -345,7 +380,7 @@ pub async fn begin_write(pool: &Pool) -> std::result::Result<Transaction, sqlx::
                 .bind(WRITE_LOCK_KEY)
                 .execute(&mut *tx)
                 .await?;
-            Ok(tx)
+            Ok(WriteTx(tx))
         }
     }
 }
@@ -395,6 +430,25 @@ fn sqlite_file_size(path: &std::path::Path) -> u64 {
             .unwrap_or(0);
     }
     total
+}
+
+/// High-level database error categories shared across SQLite and PostgreSQL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DbErrorKind {
+    UniqueViolation,
+    ForeignKeyViolation,
+    Other,
+}
+
+/// Classify a `sqlx::Error` into a backend-independent [`DbErrorKind`].
+pub fn classify_error(err: &sqlx::Error) -> DbErrorKind {
+    if is_unique_violation(err) {
+        DbErrorKind::UniqueViolation
+    } else if is_foreign_key_violation(err) {
+        DbErrorKind::ForeignKeyViolation
+    } else {
+        DbErrorKind::Other
+    }
 }
 
 /// True when the database rejected a write because a referenced row is

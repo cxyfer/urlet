@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use sqlx::FromRow;
 
-use crate::services::time::now_iso;
+use crate::model::time::now_iso;
 
 /// One row of `user_groups`.
 ///

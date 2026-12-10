@@ -1,0 +1,7 @@
+id: centralize-db-error-checks
+language: Rust
+severity: warning
+message: "Call `crate::db::is_unique_violation` instead of routing through service wrappers."
+rule:
+  pattern: crate::services::urls::is_unique_violation($ERR)
+fix: crate::db::is_unique_violation($ERR)

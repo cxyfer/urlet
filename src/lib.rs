@@ -20,6 +20,7 @@ pub mod db;
 pub mod error;
 pub mod i18n;
 pub mod middleware;
+pub mod model;
 pub mod routes;
 pub mod server;
 pub mod services;

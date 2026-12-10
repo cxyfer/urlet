@@ -1107,9 +1107,11 @@ async fn member_codes_are_paginated() {
 
     // Seed one older code directly so the page needs a second page without
     // tripping the 20-per-hour burst limit.
-    let mut conn = app.state.db.acquire().await.expect("connection");
+    let mut tx = urlet::db::begin_write(&app.state.db)
+        .await
+        .expect("write tx");
     urlet::db::invites::create(
-        &mut conn,
+        &mut tx,
         &urlet::db::invites::NewInvite {
             code_hash: "seeded-oldest-code",
             code_prefix: "OLD0",
@@ -1123,7 +1125,7 @@ async fn member_codes_are_paginated() {
     )
     .await
     .expect("seed oldest code");
-    drop(conn);
+    tx.commit().await.expect("commit");
 
     // The burst limit is 20 codes, which is exactly what this test needs.
     for index in 1..=20 {

@@ -317,7 +317,7 @@ async fn the_update_statement_itself_refuses_a_lock_taken_after_the_read() {
     admin_set_status(&app, &admin_cookie, id, "disabled").await;
 
     let activate = UrlUpdate {
-        status: Some("active".into()),
+        status: Some(urlet::model::LinkStatus::Active),
         ..UrlUpdate::default()
     };
     let changed = urls::update(&app.state.db, id, Some(stale.user_id), &activate)

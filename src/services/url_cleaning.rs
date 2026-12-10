@@ -3,7 +3,8 @@
 use std::sync::OnceLock;
 
 use crate::error::{AppError, Result};
-use crate::services::target;
+use crate::model::link::ValidatedTargetUrl;
+use crate::model::rules::BUILTIN_URL_CLEANING_RULES;
 
 pub const MAX_RULE_BYTES: usize = 8192;
 const MAX_RULES: usize = 100;
@@ -11,7 +12,7 @@ const MAX_PARAMETERS: usize = 32;
 const MAX_PARAMETER_LEN: usize = 64;
 
 /// 與管理介面顯示的規則共用同一份定義；不移除內容 ID 或播放時間。
-pub const BUILTIN_RULES: &str = include_str!("../rules/url-cleaning.txt");
+pub const BUILTIN_RULES: &str = BUILTIN_URL_CLEANING_RULES;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Rule {
@@ -93,13 +94,13 @@ fn parameter_matches(name: &str, pattern: &str) -> bool {
     }
 }
 
-/// 輸入須先通過 target::validate；僅解碼名稱以比對，不重新序列化 query。
-pub fn clean(target_url: &str, custom_rules: &[Rule]) -> String {
+/// 僅接受已通過驗證的 [`ValidatedTargetUrl`]；僅解碼參數名稱以比對，不重新序列化 query。
+pub fn clean(target: &ValidatedTargetUrl, custom_rules: &[Rule]) -> ValidatedTargetUrl {
     static BUILTINS: OnceLock<Vec<Rule>> = OnceLock::new();
     let builtins =
         BUILTINS.get_or_init(|| parse_rules(BUILTIN_RULES).expect("valid built-in cleanup rules"));
-    let Some(host) = target::host_of(target_url) else {
-        return target_url.to_string();
+    let Some(host) = target.host() else {
+        return target.clone();
     };
     let host = host.trim_end_matches('.');
     let parameters: Vec<&str> = builtins
@@ -109,11 +110,12 @@ pub fn clean(target_url: &str, custom_rules: &[Rule]) -> String {
         .flat_map(|rule| rule.parameters.iter().map(String::as_str))
         .collect();
     if parameters.is_empty() {
-        return target_url.to_string();
+        return target.clone();
     }
+    let target_url = target.as_str();
     let query_end = target_url.find('#').unwrap_or(target_url.len());
     let Some(query_start) = target_url[..query_end].find('?') else {
-        return target_url.to_string();
+        return target.clone();
     };
     let query = &target_url[query_start + 1..query_end];
     let mut removed = false;
@@ -135,7 +137,7 @@ pub fn clean(target_url: &str, custom_rules: &[Rule]) -> String {
         })
         .collect();
     if !removed {
-        return target_url.to_string();
+        return target.clone();
     }
     let query = kept.join("&");
     let mut cleaned = target_url[..query_start].to_string();
@@ -144,12 +146,17 @@ pub fn clean(target_url: &str, custom_rules: &[Rule]) -> String {
         cleaned.push_str(&query);
     }
     cleaned.push_str(&target_url[query_end..]);
-    cleaned
+    ValidatedTargetUrl::from_cleaned(cleaned)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn clean_url(raw: &str, custom_rules: &[Rule]) -> ValidatedTargetUrl {
+        let validated = ValidatedTargetUrl::parse(raw).expect("valid target URL");
+        clean(&validated, custom_rules)
+    }
 
     #[test]
     fn cleans_supported_platforms_without_removing_content_parameters() {
@@ -165,7 +172,7 @@ mod tests {
             ("https://www.tiktok.com/@user/video/123?_t=x&_r=1&share_iid=y&lang=en", "https://www.tiktok.com/@user/video/123?lang=en"),
             ("https://www.bilibili.com/video/BV123?spm_id_from=x&vd_source=y&share_source=z&p=2&t=90", "https://www.bilibili.com/video/BV123?p=2&t=90"),
         ] {
-            let cleaned = clean(input, &[]);
+            let cleaned = clean_url(input, &[]);
             assert_eq!(cleaned, expected, "{input}");
             assert_eq!(clean(&cleaned, &[]), cleaned, "idempotent");
         }
@@ -182,14 +189,14 @@ mod tests {
             "https://youtube.com/?v=ABC%2fdef&token=a+b&token=a%20b&&flag#x",
             "https://youtube.com/?",
         ] {
-            assert_eq!(clean(input, &[]), input);
+            assert_eq!(clean_url(input, &[]), input);
         }
         assert_eq!(
-            clean("https://user:pass@m.youtube.com:8443/watch?si=x", &[]),
+            clean_url("https://user:pass@m.youtube.com:8443/watch?si=x", &[]),
             "https://user:pass@m.youtube.com:8443/watch"
         );
         assert_eq!(
-            clean("https://youtube.com./watch?si=x", &[]),
+            clean_url("https://youtube.com./watch?si=x", &[]),
             "https://youtube.com./watch"
         );
     }
@@ -198,15 +205,15 @@ mod tests {
     fn preserves_raw_values_order_repeats_and_fragment() {
         let input = "https://youtube.com/watch?%75tm_Source=x&v=A%2fb&si=one&x=a+b&x=a%20b&si=&flag&utm_source&empty=#frag?si=keep";
         assert_eq!(
-            clean(input, &[]),
+            clean_url(input, &[]),
             "https://youtube.com/watch?v=A%2fb&x=a+b&x=a%20b&flag&empty=#frag?si=keep"
         );
         assert_eq!(
-            clean("https://youtube.com/?si=x#keep", &[]),
+            clean_url("https://youtube.com/?si=x#keep", &[]),
             "https://youtube.com/#keep"
         );
         assert_eq!(
-            clean("https://youtube.com/?x=%FF&%FF=x&si=x", &[]),
+            clean_url("https://youtube.com/?x=%FF&%FF=x&si=x", &[]),
             "https://youtube.com/?x=%FF&%FF=x"
         );
     }
@@ -216,22 +223,22 @@ mod tests {
         let rules =
             parse_rules("# Campaign tracking\nExample.COM utm_* REF\nexample.org source").unwrap();
         assert_eq!(
-            clean(
+            clean_url(
                 "https://a.example.com/?%72ef=x&utm_test=y&id=42&reference=keep",
                 &rules
             ),
             "https://a.example.com/?id=42&reference=keep"
         );
         assert_eq!(
-            clean("https://youtu.be/ABC?si=x&t=12", &rules),
+            clean_url("https://youtu.be/ABC?si=x&t=12", &rules),
             "https://youtu.be/ABC?t=12"
         );
         assert_eq!(
-            clean("https://evilexample.com/?ref=x", &rules),
+            clean_url("https://evilexample.com/?ref=x", &rules),
             "https://evilexample.com/?ref=x"
         );
         assert_eq!(
-            clean("https://example.org/?source=x&id=42", &rules),
+            clean_url("https://example.org/?source=x&id=42", &rules),
             "https://example.org/?id=42"
         );
     }

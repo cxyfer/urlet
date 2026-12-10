@@ -238,7 +238,7 @@ impl DomainContext<'_> {
         )
         .await
         .map_err(|err| {
-            if is_unique_violation(&err) {
+            if crate::db::is_unique_violation(&err) {
                 AppError::conflict(format!("the domain '{hostname}' is already configured"))
             } else {
                 AppError::from(err)
@@ -363,7 +363,7 @@ impl DomainContext<'_> {
                     .await;
                 Ok(())
             }
-            Err(err) if is_foreign_key_violation(&err) => Err(AppError::conflict(
+            Err(err) if crate::db::is_foreign_key_violation(&err) => Err(AppError::conflict(
                 "this domain still has link(s); disable it instead",
             )),
             Err(err) => Err(AppError::from(err)),
@@ -435,14 +435,6 @@ impl DomainContext<'_> {
             .record(self.pool)
             .await;
     }
-}
-
-fn is_unique_violation(err: &sqlx::Error) -> bool {
-    crate::db::is_unique_violation(err)
-}
-
-fn is_foreign_key_violation(err: &sqlx::Error) -> bool {
-    crate::db::is_foreign_key_violation(err)
 }
 
 /// One domain as exposed to the create/edit form.

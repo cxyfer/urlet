@@ -10,143 +10,19 @@
 //! feature toggles (FR-GROUP-3/FR-GROUP-7).
 
 use crate::error::{AppError, Result};
+pub use crate::model::link::{
+    RedirectMode, RedirectModePolicy, SplashDelay, DEFAULT_SPLASH_DELAY as DEFAULT_DELAY,
+    MAX_SPLASH_DELAY as MAX_DELAY, MIN_SPLASH_DELAY as MIN_DELAY,
+};
 
-/// How a short link hands the visitor to its target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum RedirectMode {
-    /// Send a redirect response immediately.
-    #[default]
-    Direct,
-    /// Render a splash page first, then go to the target.
-    Splash,
-}
-
-impl RedirectMode {
-    /// Every accepted value, in form order.
-    pub const ALL: [Self; 2] = [Self::Direct, Self::Splash];
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "direct" => Some(Self::Direct),
-            "splash" => Some(Self::Splash),
-            _ => None,
-        }
-    }
-
-    /// Parse a stored column value. An unknown value falls back to `direct`, so
-    /// a manually edited database row can never break the redirect path.
-    pub fn from_db(value: &str) -> Self {
-        Self::parse(value).unwrap_or(Self::Direct)
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Direct => "direct",
-            Self::Splash => "splash",
-        }
-    }
-
-    pub fn is_splash(self) -> bool {
-        self == Self::Splash
-    }
-
-    /// Catalogue key of the short label used in the UI.
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::Direct => "url.mode.direct",
-            Self::Splash => "url.mode.splash",
-        }
-    }
-}
-
-/// Which redirect modes a group may use for new links.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum RedirectModePolicy {
-    /// Only immediate redirects.
-    Direct,
-    /// Only the splash page.
-    Splash,
-    /// The member chooses per link.
-    #[default]
-    Choice,
-}
-
-impl RedirectModePolicy {
-    pub const ALL: [Self; 3] = [Self::Choice, Self::Direct, Self::Splash];
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "direct" => Some(Self::Direct),
-            "splash" => Some(Self::Splash),
-            "choice" => Some(Self::Choice),
-            _ => None,
-        }
-    }
-
-    /// Parse a stored column value; an unknown value means `choice`, which
-    /// preserves the permissive historical behaviour.
-    pub fn from_db(value: &str) -> Self {
-        Self::parse(value).unwrap_or(Self::Choice)
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Direct => "direct",
-            Self::Splash => "splash",
-            Self::Choice => "choice",
-        }
-    }
-
-    /// Whether `mode` may be selected under this policy.
-    pub fn allows(self, mode: RedirectMode) -> bool {
-        match self {
-            Self::Choice => true,
-            Self::Direct => mode == RedirectMode::Direct,
-            Self::Splash => mode == RedirectMode::Splash,
-        }
-    }
-
-    /// Mode a link gets when the create request omits `redirect_mode`.
-    ///
-    /// `choice` keeps the historical default (`direct`); a locked policy picks
-    /// its only allowed mode instead of forcing the form to send a value.
-    pub fn default_mode(self) -> RedirectMode {
-        match self {
-            Self::Splash => RedirectMode::Splash,
-            Self::Direct | Self::Choice => RedirectMode::Direct,
-        }
-    }
-
-    /// Catalogue key of the selector label.
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::Direct => "admin.groups.redirect_mode.direct",
-            Self::Splash => "admin.groups.redirect_mode.splash",
-            Self::Choice => "admin.groups.redirect_mode.choice",
-        }
-    }
-}
-
-/// Shortest accepted splash countdown.
-pub const MIN_DELAY: i64 = 1;
-/// Longest accepted splash countdown.
-pub const MAX_DELAY: i64 = 60;
-/// Default countdown when the client does not send one.
-pub const DEFAULT_DELAY: i64 = 5;
 /// Maximum length of the custom splash heading.
 pub const MAX_TITLE_LEN: usize = 120;
 /// Maximum length of the custom splash message (newlines allowed).
 pub const MAX_MESSAGE_LEN: usize = 500;
 
-/// Validate the splash countdown.
-pub fn validate_delay(value: i64) -> Result<i64> {
-    if !(MIN_DELAY..=MAX_DELAY).contains(&value) {
-        return Err(AppError::validation(
-            "splash_delay_seconds",
-            format!("the splash delay must be between {MIN_DELAY} and {MAX_DELAY} seconds"),
-        ));
-    }
-    Ok(value)
+/// Validate the splash countdown into a [`SplashDelay`].
+pub fn validate_delay(value: i64) -> Result<SplashDelay> {
+    SplashDelay::parse(value)
 }
 
 /// Validate the optional splash heading. Blank means "use the default copy".

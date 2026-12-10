@@ -39,7 +39,7 @@
 | P20 可編輯的訪客目標網址白名單 | ✅ 完成 | `b36a1e3 ✨ feat(public): add an editable guest destination allowlist` |
 | P21 SNS 分享預覽 | ✅ 完成 | `b92a2b8 ✨ feat(previews): customise social sharing cards` |
 | P22 PostgreSQL 後端（v1.9） | ✅ 完成 | 見 `git log`（`$N` 佔位符、`Any` pool、PostgreSQL baseline、CI job、compose overlay） |
-| P23 Agent 可靠性架構框架（P23.0–P23.1） | 🚧 進行中 | 設計文件（`docs/RELIABILITY.md`）、靜態守衛（`tests/architecture.rs`）、lints 與分層 `scripts/check.sh` |
+| P23 Agent 可靠性架構框架（P23.0–P23.2） | 🚧 進行中 | 設計文件（`docs/RELIABILITY.md`）、靜態守衛（`tests/architecture.rs`）、分層 `scripts/check.sh`、`src/model/` 精煉型別、`WriteTx` 與 `scripts/codemods/` |
 
 驗收數據（v1.0）：`cargo test` 187 個測試全綠、`cargo clippy --all-targets -- -D warnings` 與 `cargo fmt --check` 無警告、`scripts/smoke.sh` 81 項端對端檢查全數通過。
 

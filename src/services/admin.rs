@@ -315,16 +315,11 @@ impl AdminContext<'_> {
 
         let mut changes = UrlUpdate::default();
         if let Some(status) = status {
-            let status = status.trim().to_ascii_lowercase();
-            if status != "active" && status != "disabled" {
-                return Err(AppError::validation(
-                    "status",
-                    "status must be 'active' or 'disabled'",
-                ));
-            }
+            let status = crate::model::LinkStatus::parse(status)?;
             // 管理員停用即上鎖，擁有者不能自行恢復；管理員啟用則解鎖。
             changes.admin_disabled_at = Some(
-                (status == "disabled")
+                status
+                    .is_disabled()
                     .then(|| url.admin_disabled_at.clone().unwrap_or_else(time::now_iso)),
             );
             changes.status = Some(status);
@@ -685,7 +680,7 @@ fn new_group_write_error(err: sqlx::Error) -> AppError {
 }
 
 fn map_group_write_error(err: sqlx::Error) -> AppError {
-    if crate::services::urls::is_unique_violation(&err) {
+    if crate::db::is_unique_violation(&err) {
         let message = err.to_string();
         if message.contains("is_default") || message.contains("idx_user_groups_single_default") {
             AppError::conflict("a default group already exists")

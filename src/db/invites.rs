@@ -1,6 +1,6 @@
 //! `invite_codes` and `invite_redemptions`.
 
-use crate::db::{Connection, Pool};
+use crate::db::{Pool, WriteTx};
 use sqlx::FromRow;
 
 use crate::db::invite_issuance;
@@ -77,10 +77,10 @@ pub struct NewInvite<'a> {
     pub expires_at: Option<&'a str>,
 }
 
-/// Create an invite on an explicit connection so the caller can commit it in the
-/// same transaction as its quota reservation. `group_id` optionally pins the
+/// Create an invite inside a write-serialised transaction so the caller can
+/// commit it alongside its quota reservation. `group_id` optionally pins the
 /// redeemer's group.
-pub async fn create(conn: &mut Connection, invite: &NewInvite<'_>) -> Result<i64, sqlx::Error> {
+pub async fn create(tx: &mut WriteTx, invite: &NewInvite<'_>) -> Result<i64, sqlx::Error> {
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO invite_codes (code_hash, code_prefix, code_sealed, note, group_id, created_by,
                                    max_uses, used_count, expires_at, status, created_at)
@@ -94,8 +94,8 @@ pub async fn create(conn: &mut Connection, invite: &NewInvite<'_>) -> Result<i64
     .bind(invite.created_by)
     .bind(invite.max_uses)
     .bind(invite.expires_at)
-    .bind(crate::services::time::now_iso())
-    .fetch_one(&mut *conn)
+    .bind(crate::model::time::now_iso())
+    .fetch_one(&mut **tx)
     .await?;
     Ok(id)
 }
@@ -218,7 +218,7 @@ pub async fn revoke(pool: &Pool, id: i64) -> Result<Option<bool>, sqlx::Error> {
     // otherwise code creation + redemption + revocation could bypass the
     // per-period quota.
     let released = if used_count == 0 {
-        invite_issuance::release(&mut tx, id, &crate::services::time::now_iso()).await?
+        invite_issuance::release(&mut tx, id, &crate::model::time::now_iso()).await?
     } else {
         false
     };
