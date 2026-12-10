@@ -13,7 +13,8 @@
 use crate::db::Pool;
 use std::path::{Path, PathBuf};
 
-use crate::db::custom_themes::{self as custom_db, CustomThemeRow, NewCustomTheme};
+pub use crate::db::custom_themes::CustomThemeRow;
+use crate::db::custom_themes::{self as custom_db, NewCustomTheme};
 use crate::db::themes as theme_db;
 use crate::error::{AppError, Result};
 use crate::services::secret;
@@ -498,6 +499,14 @@ async fn write_stylesheet(path: &Path, css: &str) -> Result<()> {
         .await
         .map_err(|err| AppError::internal(format!("cannot install theme stylesheet: {err}")))?;
     Ok(())
+}
+
+/// Look up an uploaded custom theme's metadata row by its public key.
+pub async fn find_by_key(
+    pool: &Pool,
+    key: &str,
+) -> std::result::Result<Option<CustomThemeRow>, sqlx::Error> {
+    custom_db::find_by_key(pool, key).await
 }
 
 #[cfg(test)]

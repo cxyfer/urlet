@@ -14,6 +14,7 @@
 //! "show it again" view (`services::invite_code`). The plaintext is handed to
 //! the caller of [`Issuer::create`] and never written to the database as is.
 
+pub use crate::db::invites::Invite;
 use crate::db::user_groups::{self, UserGroup};
 use crate::db::users::User;
 use crate::db::Pool;
@@ -294,6 +295,29 @@ pub async fn member_group(pool: &Pool, user: &User) -> Result<Option<UserGroup>>
             .await
             .map_err(AppError::from),
     }
+}
+
+/// List recent invite codes across the instance (admin view).
+pub async fn list_all(pool: &Pool, limit: i64, offset: i64) -> Result<Vec<Invite>> {
+    invites::list(pool, limit, offset)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Paginated list and total count of invite codes issued by `creator_id`.
+pub async fn list_for_creator(
+    pool: &Pool,
+    creator_id: i64,
+    limit: i64,
+    offset: i64,
+) -> Result<(Vec<Invite>, i64)> {
+    let rows = invites::list_by_creator(pool, creator_id, limit, offset)
+        .await
+        .map_err(AppError::from)?;
+    let total = invites::count_by_creator(pool, creator_id)
+        .await
+        .map_err(AppError::from)?;
+    Ok((rows, total))
 }
 
 #[cfg(test)]

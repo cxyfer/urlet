@@ -38,3 +38,8 @@ pub mod url_cleaning;
 pub mod urls;
 
 pub mod url_preview;
+
+/// Check whether the configured database responds to a lightweight probe.
+pub async fn ping_db(pool: &crate::db::Pool) -> bool {
+    crate::db::ping(pool).await
+}

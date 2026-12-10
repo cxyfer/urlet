@@ -477,28 +477,10 @@ fn db_does_not_import_routes_and_obeys_services_ratchet() {
 /// Existing direct `crate::db::` references in `src/routes/`.
 /// This list may only shrink as handlers move behind `crate::services::` facades.
 const ALLOWED_ROUTES_DB_IMPORTS: &[(&str, usize)] = &[
-    ("src/routes/api_admin.rs", 15),
-    ("src/routes/api_auth.rs", 2),
-    ("src/routes/api_export.rs", 1),
-    ("src/routes/api_invites.rs", 4),
-    ("src/routes/api_public.rs", 2),
-    ("src/routes/api_stats.rs", 2),
-    ("src/routes/api_tags.rs", 1),
-    ("src/routes/api_tokens.rs", 1),
-    ("src/routes/api_urls.rs", 3),
-    ("src/routes/assets.rs", 1),
-    ("src/routes/dto.rs", 4),
-    ("src/routes/health.rs", 1),
     ("src/routes/pages/account.rs", 4),
     ("src/routes/pages/admin.rs", 11),
     ("src/routes/pages/dashboard.rs", 3),
-    ("src/routes/pages/home.rs", 2),
-    ("src/routes/pages/invites.rs", 4),
-    ("src/routes/pages/link_form.rs", 1),
-    ("src/routes/pages/mod.rs", 1),
     ("src/routes/pages/urls.rs", 7),
-    ("src/routes/previews.rs", 1),
-    ("src/routes/redirect.rs", 2),
 ];
 
 #[test]

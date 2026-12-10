@@ -18,7 +18,7 @@ pub struct Health {
 }
 
 pub async fn health(State(state): State<AppState>) -> Response {
-    let database_ok = crate::db::ping(&state.db).await;
+    let database_ok = crate::services::ping_db(&state.db).await;
     let body = Health {
         status: if database_ok { "ok" } else { "degraded" },
         version: VERSION,

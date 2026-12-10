@@ -1,6 +1,7 @@
 //! API token issuance and lifecycle.
 
-use crate::db::tokens::{self, ApiToken, NewToken};
+pub use crate::db::tokens::ApiToken;
+use crate::db::tokens::{self, NewToken};
 use crate::db::users::User;
 use crate::db::Pool;
 use crate::error::{AppError, Result};

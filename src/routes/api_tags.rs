@@ -6,10 +6,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
-use crate::db::tags;
 use crate::error::{ApiError, AppError};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::dto::TagDto;
+use crate::services::urls as url_service;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -22,7 +22,7 @@ pub async fn list(
     State(state): State<AppState>,
     CurrentUser { user, .. }: CurrentUser,
 ) -> Result<Json<TagList>, ApiError> {
-    let rows = tags::list_for_user(&state.db, user.id).await?;
+    let rows = url_service::list_tags_for_user(&state.db, user.id).await?;
     Ok(Json(TagList {
         items: rows.iter().map(TagDto::from).collect(),
     }))
@@ -34,7 +34,7 @@ pub async fn delete(
     CurrentUser { user, .. }: CurrentUser,
     Path(id): Path<i64>,
 ) -> Result<Response, ApiError> {
-    let deleted = tags::delete(&state.db, id, user.id).await?;
+    let deleted = url_service::delete_tag(&state.db, id, user.id).await?;
     if !deleted {
         return Err(ApiError(AppError::not_found()));
     }

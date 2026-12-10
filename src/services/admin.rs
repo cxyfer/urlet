@@ -7,9 +7,11 @@ use crate::db::Pool;
 use std::sync::Arc;
 
 use crate::config::Config;
-use crate::db::urls::{self, UrlUpdate};
+pub use crate::db::audit::{AuditFilter, AuditLog};
+use crate::db::urls::{self, AdminUrlFilter, Url, UrlUpdate};
 use crate::db::user_groups::{self, UserGroup};
-use crate::db::users::{self, User, UserFilter};
+pub use crate::db::users::UserFilter;
+use crate::db::users::{self, User};
 use crate::db::{
     audit, clicks, domains as domain_db, invites, sessions, settings as settings_db, tokens,
 };
@@ -842,4 +844,20 @@ pub use crate::services::settings::EDITABLE_KEYS;
 /// Read the settings table directly (used by tests and the CLI).
 pub async fn raw_setting(pool: &Pool, key: &str) -> Result<Option<String>> {
     settings_db::get(pool, key).await.map_err(AppError::from)
+}
+
+/// Paginated list and total count of links matching `filter` for administrative views.
+pub async fn list_all_urls(
+    pool: &Pool,
+    filter: &AdminUrlFilter,
+    limit: i64,
+    offset: i64,
+) -> Result<(Vec<Url>, i64)> {
+    let rows = urls::list_all(pool, filter, limit, offset)
+        .await
+        .map_err(AppError::from)?;
+    let total = urls::count_all(pool, filter)
+        .await
+        .map_err(AppError::from)?;
+    Ok((rows, total))
 }

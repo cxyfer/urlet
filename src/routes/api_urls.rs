@@ -6,14 +6,16 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::db::urls::{AdminUrlFilter, UrlSort, UserUrlFilter};
-use crate::db::{tags, urls};
 use crate::error::{ApiError, AppError};
 use crate::middleware::auth::{ClientInfo, CurrentUser};
 use crate::routes::dto::{double_option, Page, Pagination, UrlDto};
 use crate::routes::verify_captcha;
+use crate::services::auth::User;
 use crate::services::captcha::CaptchaFlow;
-use crate::services::urls::{BulkAction, CreateInput, UpdateInput, UrlContext, MAX_BATCH_ITEMS};
+use crate::services::urls::{
+    self as url_service, AdminUrlFilter, BulkAction, CreateInput, UpdateInput, Url, UrlContext,
+    UrlSort, UserUrlFilter, MAX_BATCH_ITEMS,
+};
 use crate::state::AppState;
 
 /// Query parameters for `GET /api/v1/urls`.
@@ -208,7 +210,7 @@ pub async fn list(
 ) -> Result<Json<Page<UrlDto>>, ApiError> {
     let pagination = query.pagination();
     let filter = query.filter();
-    let rows = urls::list_for_user(
+    let (rows, total) = url_service::list_for_user(
         &state.db,
         user.id,
         &filter,
@@ -216,19 +218,13 @@ pub async fn list(
         pagination.offset(),
     )
     .await?;
-    let total = urls::count_for_user_filtered(&state.db, user.id, &filter).await?;
 
     let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
-    let mut tag_map = tags::for_urls(&state.db, &ids).await?;
+    let mut tag_map = url_service::tag_names_for_urls(&state.db, &ids).await?;
     let items = rows
         .iter()
         .map(|row| {
-            let names = tag_map
-                .remove(&row.id)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|tag| tag.name)
-                .collect();
+            let names = tag_map.remove(&row.id).unwrap_or_default();
             UrlDto::new(
                 row,
                 &state.domain_hostname(row.domain_id),
@@ -397,7 +393,7 @@ pub async fn get(
     CurrentUser { user, .. }: CurrentUser,
     Path(id): Path<i64>,
 ) -> Result<Json<UrlDto>, ApiError> {
-    let url = urls::find_owned(&state.db, id, user.id)
+    let url = url_service::find_owned(&state.db, id, user.id)
         .await?
         .ok_or_else(|| ApiError(AppError::not_found()))?;
     Ok(Json(to_dto(&state, &url).await?))
@@ -451,11 +447,7 @@ pub async fn delete(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-fn context<'a>(
-    state: &'a AppState,
-    client: &'a ClientInfo,
-    user: &'a crate::db::users::User,
-) -> UrlContext<'a> {
+fn context<'a>(state: &'a AppState, client: &'a ClientInfo, user: &'a User) -> UrlContext<'a> {
     UrlContext {
         pool: &state.db,
         settings: &state.settings,
@@ -465,12 +457,8 @@ fn context<'a>(
     }
 }
 
-async fn to_dto(state: &AppState, url: &urls::Url) -> Result<UrlDto, ApiError> {
-    let names = tags::for_url(&state.db, url.id)
-        .await?
-        .into_iter()
-        .map(|tag| tag.name)
-        .collect();
+async fn to_dto(state: &AppState, url: &Url) -> Result<UrlDto, ApiError> {
+    let names = url_service::tag_names_for_url(&state.db, url.id).await?;
     Ok(UrlDto::new(
         url,
         &state.domain_hostname(url.domain_id),

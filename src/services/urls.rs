@@ -1,8 +1,12 @@
 //! Short link business logic: validation, quota, slug allocation, tags, audit.
 
+use std::collections::HashMap;
+
 use crate::db::domains::{self as domain_db, Domain};
 use crate::db::tags;
-use crate::db::urls::{self, NewUrl, Url, UrlState, UrlUpdate};
+pub use crate::db::tags::TagWithCount;
+use crate::db::urls::{self, NewUrl, UrlUpdate};
+pub use crate::db::urls::{AdminUrlFilter, Url, UrlSort, UrlState, UserUrlFilter};
 use crate::db::users::User;
 use crate::db::Pool;
 use crate::error::{AppError, Result};
@@ -1050,6 +1054,76 @@ fn ensure_mode_allowed(policy: RedirectModePolicy, mode: RedirectMode) -> Result
 /// Convenience accessor for the state of a link.
 pub fn state_of(url: &Url) -> UrlState {
     url.state()
+}
+
+/// Look up any link by id.
+pub async fn find_by_id(pool: &Pool, id: i64) -> Result<Option<Url>> {
+    urls::find_by_id(pool, id).await.map_err(AppError::from)
+}
+
+/// Look up a link owned by `user_id`.
+pub async fn find_owned(pool: &Pool, id: i64, user_id: i64) -> Result<Option<Url>> {
+    urls::find_owned(pool, id, user_id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Look up a link by `(domain_id, slug)`.
+pub async fn find_by_domain_slug(pool: &Pool, domain_id: i64, slug: &str) -> Result<Option<Url>> {
+    urls::find_by_domain_slug(pool, domain_id, slug)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Paginated list and total count of links owned by `user_id`.
+pub async fn list_for_user(
+    pool: &Pool,
+    user_id: i64,
+    filter: &UserUrlFilter,
+    limit: i64,
+    offset: i64,
+) -> Result<(Vec<Url>, i64)> {
+    let rows = urls::list_for_user(pool, user_id, filter, limit, offset)
+        .await
+        .map_err(AppError::from)?;
+    let total = urls::count_for_user_filtered(pool, user_id, filter)
+        .await
+        .map_err(AppError::from)?;
+    Ok((rows, total))
+}
+
+/// List all tags used by `user_id` along with their link counts.
+pub async fn list_tags_for_user(pool: &Pool, user_id: i64) -> Result<Vec<TagWithCount>> {
+    tags::list_for_user(pool, user_id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Delete a tag owned by `user_id`; returns `false` when no matching tag existed.
+pub async fn delete_tag(pool: &Pool, tag_id: i64, user_id: i64) -> Result<bool> {
+    tags::delete(pool, tag_id, user_id)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Tag names attached to a single link.
+pub async fn tag_names_for_url(pool: &Pool, url_id: i64) -> Result<Vec<String>> {
+    Ok(tags::for_url(pool, url_id)
+        .await
+        .map_err(AppError::from)?
+        .into_iter()
+        .map(|tag| tag.name)
+        .collect())
+}
+
+/// Tag names attached to a batch of link ids.
+pub async fn tag_names_for_urls(pool: &Pool, url_ids: &[i64]) -> Result<HashMap<i64, Vec<String>>> {
+    Ok(tags::for_urls(pool, url_ids)
+        .await
+        .map_err(AppError::from)?
+        .into_iter()
+        .map(|(id, list)| (id, list.into_iter().map(|tag| tag.name).collect()))
+        .collect())
 }
 
 /// Turn a unique-index violation on insert into the user-facing conflict.

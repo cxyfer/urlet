@@ -8,7 +8,6 @@ use axum::response::{IntoResponse, Response};
 use flate2::read::GzDecoder;
 
 use crate::assets;
-use crate::db::custom_themes;
 use crate::services::custom_theme;
 use crate::state::AppState;
 
@@ -169,7 +168,7 @@ pub async fn custom_theme_css(State(state): State<AppState>, Path(key): Path<Str
     if !custom_theme::validate_key(&key) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let row = match custom_themes::find_by_key(&state.db, &key).await {
+    let row = match custom_theme::find_by_key(&state.db, &key).await {
         Ok(Some(row)) => row,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(err) => {

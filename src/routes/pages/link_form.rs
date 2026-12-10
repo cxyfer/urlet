@@ -9,7 +9,6 @@ use axum::http::header;
 use axum::Form;
 use serde::de::DeserializeOwned;
 
-use crate::db::url_previews::Preview;
 use crate::error::AppError;
 use crate::i18n::{self, Lang};
 use crate::routes::pages::UrlRow;
@@ -18,6 +17,7 @@ use crate::services::domains::DomainOption;
 use crate::services::limits::Limits;
 use crate::services::redirect_mode::{RedirectMode, RedirectModePolicy};
 use crate::services::settings::PublicFields;
+use crate::services::url_preview::Preview;
 use crate::state::AppState;
 
 /// One rendered link form; see the module documentation.

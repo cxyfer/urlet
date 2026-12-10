@@ -6,18 +6,15 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::db::{sessions, users};
 use crate::error::{ApiError, AppError};
 use crate::middleware::auth::{ClientInfo, CurrentUser, MaybeUser};
 use crate::routes::dto::{GroupRefDto, MeDto, SessionDto, UserDto};
 use crate::routes::verify_captcha;
-use crate::services::audit::{action, target, Audit};
-use crate::services::auth;
-use crate::services::auth::{AuthContext, SessionToken};
+use crate::services::auth::{self, AuthContext, SessionToken};
 use crate::services::captcha::CaptchaFlow;
 use crate::services::cookies;
+use crate::services::groups;
 use crate::services::ratelimit::RateLimiter;
-use crate::services::time;
 use crate::state::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -170,7 +167,7 @@ pub async fn me(
     let limits = crate::services::limits::effective(&state.db, &state.settings, &user).await?;
     let policy = crate::services::domain_policy::effective(&state.db, &user).await?;
     let group = match user.group_id {
-        Some(id) => crate::db::user_groups::find_by_id(&state.db, id)
+        Some(id) => groups::find_by_id(&state.db, id)
             .await?
             .map(|group| GroupRefDto {
                 id: group.id,
@@ -195,26 +192,13 @@ pub async fn update_me(
     CurrentUser { user, .. }: CurrentUser,
     Json(payload): Json<UpdateProfilePayload>,
 ) -> Result<Json<UserEnvelope>, ApiError> {
-    if let Some(name) = payload.display_name.as_deref() {
-        auth::validate_display_name(name)?;
-    }
-    let display_name = payload
-        .display_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty());
-
-    users::set_display_name(&state.db, user.id, display_name).await?;
-    Audit::new(action::PROFILE_UPDATED)
-        .actor(user.id, &user.role)
-        .target(target::USER, user.id)
-        .ip_hash(client.ip_hash)
-        .record(&state.db)
-        .await;
-
-    let updated = users::find_by_id(&state.db, user.id)
-        .await?
-        .ok_or_else(|| ApiError(AppError::not_found()))?;
+    let updated = auth::update_display_name(
+        &state.db,
+        &user,
+        payload.display_name.as_deref(),
+        client.ip_hash,
+    )
+    .await?;
     Ok(Json(UserEnvelope {
         user: UserDto::from(&updated),
     }))
@@ -248,7 +232,7 @@ pub async fn list_sessions(
         user, session_id, ..
     }: CurrentUser,
 ) -> Result<Json<SessionList>, ApiError> {
-    let rows = sessions::list_for_user(&state.db, user.id).await?;
+    let rows = auth::list_sessions(&state.db, user.id).await?;
     Ok(Json(SessionList {
         items: rows
             .iter()
@@ -264,17 +248,7 @@ pub async fn revoke_session(
     CurrentUser { user, .. }: CurrentUser,
     Path(id): Path<i64>,
 ) -> Result<Response, ApiError> {
-    let revoked = sessions::revoke_owned(&state.db, id, user.id, &time::now_iso()).await?;
-    if !revoked {
-        return Err(ApiError(AppError::not_found()));
-    }
-    Audit::new(action::AUTH_SESSION_REVOKED)
-        .actor(user.id, &user.role)
-        .target(target::USER, user.id)
-        .metadata(serde_json::json!({ "session_id": id }))
-        .ip_hash(client.ip_hash)
-        .record(&state.db)
-        .await;
+    auth::revoke_owned_session(&state.db, &user, id, client.ip_hash).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

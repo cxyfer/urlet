@@ -19,11 +19,14 @@
 //! required foreign key and a visitor has no account. That account is hidden
 //! from every user listing, cannot sign in and cannot be edited.
 
-use crate::db::urls::Url;
+use crate::db::domains::{self, Domain};
+use crate::db::urls::{self, Url, UrlState};
 use crate::db::users::{self, User};
+use crate::db::Pool;
 use crate::error::{AppError, Result};
 use crate::middleware::auth::{ClientInfo, CurrentUser};
 use crate::services::captcha::CaptchaFlow;
+use crate::services::domains as domain_service;
 use crate::services::public_quota;
 use crate::services::ratelimit::RateLimiter;
 use crate::services::settings::{PublicCreateAccess, PublicFields, Settings};
@@ -276,6 +279,42 @@ async fn guest_actor(state: &AppState) -> Result<User> {
 /// Access level in force, for the templates and for the tests.
 pub fn access(settings: &Settings) -> PublicCreateAccess {
     settings.public_create_access()
+}
+
+/// Resolve a publicly visible short link on an optional domain (defaulting to
+/// the active site-default domain). Deleted and disabled links return `None`
+/// so callers never leak their existence.
+pub async fn find_visible(
+    pool: &Pool,
+    domain_input: Option<&str>,
+    slug: &str,
+) -> Result<Option<(Domain, Url)>> {
+    let slug = slug.trim();
+    if slug.is_empty() {
+        return Ok(None);
+    }
+    let domain = match domain_input
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => domain_service::find_active_by_input(pool, raw).await?,
+        None => domains::active_default(pool)
+            .await
+            .map_err(AppError::from)?,
+    };
+    let Some(domain) = domain else {
+        return Ok(None);
+    };
+    let Some(url) = urls::find_by_domain_slug(pool, domain.id, slug)
+        .await
+        .map_err(AppError::from)?
+    else {
+        return Ok(None);
+    };
+    if matches!(url.state(), UrlState::Deleted | UrlState::Disabled) {
+        return Ok(None);
+    }
+    Ok(Some((domain, url)))
 }
 
 #[cfg(test)]

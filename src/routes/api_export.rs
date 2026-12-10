@@ -6,10 +6,10 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use serde::Deserialize;
 
-use crate::db::urls;
 use crate::error::{ApiError, AppError};
 use crate::middleware::auth::CurrentUser;
 use crate::services::export::{self, ExportFormat};
+use crate::services::urls as url_service;
 use crate::state::AppState;
 
 /// Query parameters for export endpoints.
@@ -39,7 +39,7 @@ pub async fn export_clicks(
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
     let format = ExportFormat::parse(query.format.as_deref())?;
-    let url = urls::find_owned(&state.db, id, user.id)
+    let url = url_service::find_owned(&state.db, id, user.id)
         .await?
         .ok_or_else(|| ApiError(AppError::not_found()))?;
     let slug = export::safe_filename_slug(&url.slug, url.id);

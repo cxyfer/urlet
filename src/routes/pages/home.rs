@@ -13,8 +13,6 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use serde::Deserialize;
 
-use crate::db::domains;
-use crate::db::urls::{self, UrlState};
 use crate::error::AppError;
 use crate::i18n::{self, Lang};
 use crate::middleware::auth::{CurrentUser, MaybeUser};
@@ -23,7 +21,6 @@ use crate::routes::no_store;
 use crate::routes::pages::link_form::LinkForm;
 use crate::routes::pages::{captcha_widget, flash_from_query, Flash};
 use crate::services::captcha::CaptchaWidget;
-use crate::services::domains::{self as domain_service};
 use crate::services::public_urls;
 use crate::services::theme::ThemeView;
 use crate::state::AppState;
@@ -271,27 +268,10 @@ pub(crate) async fn render_landing(
 /// account, and the same page must not leak the target of a password-protected
 /// link created by somebody else.
 async fn created_short_url(state: &AppState, query: &HomeQuery) -> Option<String> {
-    let slug = query.shortened.as_deref().map(str::trim)?;
-    if slug.is_empty() {
-        return None;
-    }
-    let domain = match query
-        .domain
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        Some(raw) => domain_service::find_active_by_input(&state.db, raw)
-            .await
-            .ok()??,
-        None => domains::active_default(&state.db).await.ok()??,
-    };
-    let url = urls::find_by_domain_slug(&state.db, domain.id, slug)
+    let slug = query.shortened.as_deref()?;
+    let (domain, url) = public_urls::find_visible(&state.db, query.domain.as_deref(), slug)
         .await
         .ok()??;
-    if matches!(url.state(), UrlState::Deleted | UrlState::Disabled) {
-        return None;
-    }
     Some(format!(
         "{}://{}/{}",
         state.config.base_scheme, domain.hostname, url.slug

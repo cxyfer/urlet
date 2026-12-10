@@ -12,7 +12,6 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::Form;
 use serde::Deserialize;
 
-use crate::db::invites::Invite;
 use crate::error::AppError;
 use crate::i18n::{self, Lang};
 use crate::middleware::auth::{ClientInfo, MaybeUser};
@@ -21,8 +20,9 @@ use crate::routes::pages::{
     flash_from_query, page_links, redirect_err, redirect_ok, redirect_to_login, Chrome, Flash,
     PageLink,
 };
+use crate::services::auth::User;
 use crate::services::invite_quota::usage_for;
-use crate::services::invites::{self as invite_service, Issuer, MAX_MEMBER_USES};
+use crate::services::invites::{self as invite_service, Invite, Issuer, MAX_MEMBER_USES};
 use crate::services::time;
 use crate::state::AppState;
 use crate::themed_page;
@@ -209,7 +209,7 @@ const PER_PAGE: i64 = 20;
 
 async fn render(
     state: &AppState,
-    user: &crate::db::users::User,
+    user: &User,
     flash: Option<Flash>,
     new_code: Option<String>,
     page: i64,
@@ -239,14 +239,10 @@ async fn render(
         )
     };
 
-    let total = crate::db::invites::count_by_creator(&state.db, user.id)
-        .await
-        .map_err(AppError::from)?;
+    let (rows, total) =
+        invite_service::list_for_creator(&state.db, user.id, PER_PAGE, (page - 1) * PER_PAGE)
+            .await?;
     let total_pages = ((total + PER_PAGE - 1) / PER_PAGE).max(1);
-    let rows =
-        crate::db::invites::list_by_creator(&state.db, user.id, PER_PAGE, (page - 1) * PER_PAGE)
-            .await
-            .map_err(AppError::from)?;
     let mut has_legacy = false;
     let invites: Vec<InviteRow> = rows
         .iter()

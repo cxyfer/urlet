@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 
 use crate::config::Config;
 use crate::db::clicks::{self, NewClick};
+pub use crate::db::clicks::{Click, ClickSummary, DailyStat, Dimension, DimensionCount};
 use crate::services::domains::DomainRegistry;
 use crate::services::metrics::Metrics;
 use crate::services::settings::Settings;
@@ -209,6 +210,67 @@ async fn record_inner(
     clicks::bump_daily(pool, input.url_id, &day, is_unique, agent.is_bot).await?;
     clicks::bump_url_counters(pool, input.url_id, &clicked_at, is_unique).await?;
     Ok(())
+}
+
+/// Aggregated analytics payload for one short link.
+#[derive(Debug, Clone)]
+pub struct UrlAnalytics {
+    pub summary: ClickSummary,
+    pub series: Vec<DailyStat>,
+    pub referrers: Vec<DimensionCount>,
+    pub devices: Vec<DimensionCount>,
+    pub browsers: Vec<DimensionCount>,
+    pub operating_systems: Vec<DimensionCount>,
+}
+
+/// Load click summary, daily series and top dimension breakdowns for one link.
+pub async fn analytics_for_url(
+    pool: &Pool,
+    url_id: i64,
+    from_day: &str,
+) -> crate::error::Result<UrlAnalytics> {
+    let summary = clicks::summary_for_url(pool, url_id)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    let series = clicks::daily_series(pool, url_id, from_day)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    let referrers = clicks::breakdown_for_url(pool, url_id, Dimension::Referrer, 10)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    let devices = clicks::breakdown_for_url(pool, url_id, Dimension::Device, 10)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    let browsers = clicks::breakdown_for_url(pool, url_id, Dimension::Browser, 10)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    let operating_systems = clicks::breakdown_for_url(pool, url_id, Dimension::Os, 10)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    Ok(UrlAnalytics {
+        summary,
+        series,
+        referrers,
+        devices,
+        browsers,
+        operating_systems,
+    })
+}
+
+/// Load a paginated slice and total count of raw click events for one link.
+pub async fn recent_page_for_url(
+    pool: &Pool,
+    url_id: i64,
+    limit: i64,
+    offset: i64,
+) -> crate::error::Result<(Vec<Click>, i64)> {
+    let rows = clicks::recent_for_url(pool, url_id, limit, offset)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    let total = clicks::count_for_url(pool, url_id)
+        .await
+        .map_err(crate::error::AppError::from)?;
+    Ok((rows, total))
 }
 
 #[cfg(test)]

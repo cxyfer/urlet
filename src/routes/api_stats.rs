@@ -4,14 +4,14 @@ use crate::routes::extract::Json;
 use axum::extract::{Path, Query, State};
 use serde::{Deserialize, Serialize};
 
-use crate::db::clicks::{self, Click, ClickSummary, Dimension};
-use crate::db::{tags, urls};
 use crate::error::{ApiError, AppError};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::dto::{
     ClickDto, DailyPointDto, DimensionDto, Page, Pagination, StatsSummaryDto, UrlDto, UrlStatsDto,
 };
 use crate::services::chart;
+use crate::services::click::{self, Click, ClickSummary, DailyStat, DimensionCount};
+use crate::services::urls as url_service;
 use crate::state::AppState;
 
 /// Query for the statistics endpoint.
@@ -46,25 +46,15 @@ pub async fn stats(
     Path(id): Path<i64>,
     Query(query): Query<StatsQuery>,
 ) -> Result<Json<UrlStatsDto>, ApiError> {
-    let url = urls::find_owned(&state.db, id, user.id)
+    let url = url_service::find_owned(&state.db, id, user.id)
         .await?
         .ok_or_else(|| ApiError(AppError::not_found()))?;
 
     let days = query.days.unwrap_or(30).clamp(1, 365);
     let from_day = crate::services::time::day_days_ago(days - 1);
 
-    let summary = clicks::summary_for_url(&state.db, url.id).await?;
-    let series = clicks::daily_series(&state.db, url.id, &from_day).await?;
-    let referrers = clicks::breakdown_for_url(&state.db, url.id, Dimension::Referrer, 10).await?;
-    let devices = clicks::breakdown_for_url(&state.db, url.id, Dimension::Device, 10).await?;
-    let browsers = clicks::breakdown_for_url(&state.db, url.id, Dimension::Browser, 10).await?;
-    let operating_systems = clicks::breakdown_for_url(&state.db, url.id, Dimension::Os, 10).await?;
-
-    let tag_names = tags::for_url(&state.db, url.id)
-        .await?
-        .into_iter()
-        .map(|tag| tag.name)
-        .collect();
+    let analytics = click::analytics_for_url(&state.db, url.id, &from_day).await?;
+    let tag_names = url_service::tag_names_for_url(&state.db, url.id).await?;
 
     Ok(Json(UrlStatsDto {
         url: UrlDto::new(
@@ -73,12 +63,12 @@ pub async fn stats(
             &state.config.base_scheme,
             tag_names,
         ),
-        summary: summary_dto(&summary),
-        daily: chart::fill_days(&series, days),
-        referrers: dimensions(referrers),
-        devices: dimensions(devices),
-        browsers: dimensions(browsers),
-        operating_systems: dimensions(operating_systems),
+        summary: summary_dto(&analytics.summary),
+        daily: chart::fill_days(&analytics.series, days),
+        referrers: dimensions(analytics.referrers),
+        devices: dimensions(analytics.devices),
+        browsers: dimensions(analytics.browsers),
+        operating_systems: dimensions(analytics.operating_systems),
     }))
 }
 
@@ -89,7 +79,7 @@ pub async fn clicks_log(
     Path(id): Path<i64>,
     Query(query): Query<ClicksQuery>,
 ) -> Result<Json<ClickList>, ApiError> {
-    let url = urls::find_owned(&state.db, id, user.id)
+    let url = url_service::find_owned(&state.db, id, user.id)
         .await?
         .ok_or_else(|| ApiError(AppError::not_found()))?;
 
@@ -97,14 +87,13 @@ pub async fn clicks_log(
         page: query.page,
         per_page: query.per_page,
     };
-    let rows = clicks::recent_for_url(
+    let (rows, total) = click::recent_page_for_url(
         &state.db,
         url.id,
         pagination.per_page(),
         pagination.offset(),
     )
     .await?;
-    let total = clicks::count_for_url(&state.db, url.id).await?;
     let page = Page::new(
         rows.iter().map(click_dto).collect::<Vec<_>>(),
         pagination.page(),
@@ -149,7 +138,7 @@ pub fn click_dto(click: &Click) -> ClickDto {
 }
 
 /// Convert breakdown rows into the public shape.
-pub fn dimensions(rows: Vec<clicks::DimensionCount>) -> Vec<DimensionDto> {
+pub fn dimensions(rows: Vec<DimensionCount>) -> Vec<DimensionDto> {
     rows.into_iter()
         .map(|row| DimensionDto {
             label: row.label,
@@ -159,6 +148,6 @@ pub fn dimensions(rows: Vec<clicks::DimensionCount>) -> Vec<DimensionDto> {
 }
 
 /// Daily points helper shared with the HTML dashboard.
-pub fn daily_points(series: &[clicks::DailyStat], days: i64) -> Vec<DailyPointDto> {
+pub fn daily_points(series: &[DailyStat], days: i64) -> Vec<DailyPointDto> {
     chart::fill_days(series, days)
 }

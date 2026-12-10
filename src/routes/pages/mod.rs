@@ -22,10 +22,10 @@ use axum::routing::{get, post};
 use axum::Router;
 use serde::Deserialize;
 
-use crate::db::users::User;
 use crate::error::AppError;
 use crate::i18n::{self, Lang};
 use crate::middleware::auth::{ClientInfo, MaybeUser};
+use crate::services::auth::User;
 use crate::services::captcha::{CaptchaFlow, CaptchaGuard, CaptchaWidget};
 use crate::services::custom_theme;
 use crate::services::invite_quota::InvitePeriod;
