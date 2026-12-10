@@ -179,7 +179,7 @@ pub async fn authorize(
             &format!("{PER_IP_KEY}{}", client.limiter_key()),
             settings.public_rate_limit_per_ip(),
             settings.public_rate_limit_per_ip_period(),
-            jiff::Timestamp::now(),
+            state.clock.now_timestamp(),
         )
         .await?;
     }
@@ -214,7 +214,7 @@ pub async fn admit(
             GLOBAL_KEY,
             state.settings.public_rate_limit_global(),
             state.settings.public_rate_limit_global_period(),
-            jiff::Timestamp::now(),
+            state.clock.now_timestamp(),
         )
         .await?;
     }
@@ -243,6 +243,7 @@ pub async fn create(
         settings: &state.settings,
         actor: &actor,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     };
     context
         .create(CreateInput {

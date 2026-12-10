@@ -1,0 +1,6 @@
+verdant: lang=true css=true login=true docs=true theme_picker=true lang_switch=true
+aurora: lang=true css=true login=true docs=true theme_picker=true lang_switch=true
+paper: lang=true css=true login=true docs=true theme_picker=true lang_switch=true
+signal: lang=true css=true login=true docs=true theme_picker=true lang_switch=true
+gilded: lang=true css=true login=true docs=true theme_picker=true lang_switch=true
+swiss: lang=true css=true login=true docs=true theme_picker=true lang_switch=true

@@ -8,8 +8,12 @@
 
 #![allow(dead_code)]
 
+pub mod golden;
+pub mod openapi;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
@@ -39,6 +43,20 @@ impl TestApp {
 
     /// Spawn with a chance to tweak the configuration first.
     pub async fn spawn_with(tweak: impl FnOnce(&mut Config)) -> Self {
+        Self::spawn_with_runtime(
+            tweak,
+            Arc::new(urlet::model::SystemClock::new()),
+            Arc::new(urlet::model::SystemRng::new()),
+        )
+        .await
+    }
+
+    /// Spawn with injectable [`Clock`] and [`RngSource`] for deterministic tests.
+    pub async fn spawn_with_runtime(
+        tweak: impl FnOnce(&mut Config),
+        clock: Arc<dyn urlet::model::Clock>,
+        rng: Arc<dyn urlet::model::RngSource>,
+    ) -> Self {
         let dir = unique_dir();
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let mut config = Config::for_tests(&dir);
@@ -50,7 +68,7 @@ impl TestApp {
 
         let pool = urlet::db::init(&config).await.expect("database init");
         let settings = Settings::load(&pool, &config).await.expect("settings");
-        let state = AppState::new(config, pool, settings);
+        let state = AppState::with_runtime(config, pool, settings, clock, rng);
         urlet::server::bootstrap(&state).await.expect("bootstrap");
         let router = urlet::server::build_router(state.clone());
         Self {

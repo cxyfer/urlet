@@ -461,6 +461,7 @@ fn context<'a>(
         settings: &state.settings,
         actor: user,
         ip_hash: client.ip_hash.as_deref(),
+        rng: state.rng.as_ref(),
     }
 }
 

@@ -81,6 +81,7 @@ pub struct UrlContext<'a> {
     pub settings: &'a Settings,
     pub actor: &'a User,
     pub ip_hash: Option<&'a str>,
+    pub rng: &'a dyn crate::model::RngSource,
 }
 
 /// Input for creating a short link.
@@ -929,7 +930,7 @@ impl UrlContext<'_> {
     async fn allocate_slug(&self, domain_id: i64) -> Result<ValidSlug> {
         let length = self.settings.default_slug_length();
         for _ in 0..SLUG_RETRIES {
-            let candidate = slug::generate(length);
+            let candidate = ValidSlug::generate_with(length, self.rng);
             if !urls::slug_taken(self.pool, domain_id, candidate.as_str())
                 .await
                 .map_err(AppError::from)?
@@ -939,7 +940,7 @@ impl UrlContext<'_> {
         }
         // Extremely unlikely; fall back to a longer slug before giving up.
         for _ in 0..SLUG_RETRIES {
-            let candidate = slug::generate(length + 4);
+            let candidate = ValidSlug::generate_with(length + 4, self.rng);
             if !urls::slug_taken(self.pool, domain_id, candidate.as_str())
                 .await
                 .map_err(AppError::from)?

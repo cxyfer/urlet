@@ -1,0 +1,44 @@
+# HELP urlet_redirects_total Total number of short-link redirect requests by outcome.
+# TYPE urlet_redirects_total counter
+urlet_redirects_total{outcome="redirect"} 1
+urlet_redirects_total{outcome="splash"} 1
+urlet_redirects_total{outcome="password"} 1
+urlet_redirects_total{outcome="gone"} 1
+urlet_redirects_total{outcome="not_found"} 1
+# HELP urlet_redirect_duration_seconds Handling duration of short-link redirect requests in seconds.
+# TYPE urlet_redirect_duration_seconds histogram
+urlet_redirect_duration_seconds_bucket{le="0.0005"} 1
+urlet_redirect_duration_seconds_bucket{le="0.001"} 1
+urlet_redirect_duration_seconds_bucket{le="0.0025"} 2
+urlet_redirect_duration_seconds_bucket{le="0.005"} 3
+urlet_redirect_duration_seconds_bucket{le="0.01"} 4
+urlet_redirect_duration_seconds_bucket{le="0.025"} 5
+urlet_redirect_duration_seconds_bucket{le="0.05"} 5
+urlet_redirect_duration_seconds_bucket{le="0.1"} 5
+urlet_redirect_duration_seconds_bucket{le="0.25"} 5
+urlet_redirect_duration_seconds_bucket{le="0.5"} 5
+urlet_redirect_duration_seconds_bucket{le="1.0"} 5
+urlet_redirect_duration_seconds_bucket{le="+Inf"} 5
+urlet_redirect_duration_seconds_sum <NUM>
+urlet_redirect_duration_seconds_count 5
+# HELP urlet_http_requests_total Total number of HTTP responses by status class.
+# TYPE urlet_http_requests_total counter
+urlet_http_requests_total{class="2xx"} 0
+urlet_http_requests_total{class="3xx"} 0
+urlet_http_requests_total{class="4xx"} 0
+urlet_http_requests_total{class="5xx"} 0
+# HELP urlet_uptime_seconds Process uptime in seconds.
+# TYPE urlet_uptime_seconds gauge
+urlet_uptime_seconds <NUM>
+# HELP urlet_db_up Whether the database responded to the scrape query (1 = up, 0 = down).
+# TYPE urlet_db_up gauge
+urlet_db_up 1
+# HELP urlet_urls_active Number of currently reachable short links.
+# TYPE urlet_urls_active gauge
+urlet_urls_active 12
+# HELP urlet_urls_total Total number of non-deleted short links.
+# TYPE urlet_urls_total gauge
+urlet_urls_total 15
+# HELP urlet_users_total Total number of non-system user accounts.
+# TYPE urlet_users_total gauge
+urlet_users_total 4
