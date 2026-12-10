@@ -14,6 +14,8 @@ docs
 # own build; the binary never reads it, and its node_modules would otherwise
 # dominate the context.
 docs-site
+fuzz
+deny.toml
 scripts
 *.db
 *.db-wal

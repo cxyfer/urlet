@@ -102,6 +102,11 @@ impl PublicRatePeriod {
                 (midnight(first, zone)?, midnight(next, zone)?)
             }
         };
+        debug_assert!(
+            start < end && start <= now.as_second() && now.as_second() < end,
+            "public quota window [{start}, {end}) must contain {}",
+            now.as_second()
+        );
         Ok(Window { start, end })
     }
 }

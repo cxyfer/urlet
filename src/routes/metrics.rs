@@ -38,7 +38,9 @@ pub async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Respo
     }
 
     let snapshot = collect_db_snapshot(&state).await;
-    let body = state.metrics.render(snapshot);
+    let body = state
+        .metrics
+        .render_with_queue(snapshot, state.clicks.queue_depth());
     (
         StatusCode::OK,
         [

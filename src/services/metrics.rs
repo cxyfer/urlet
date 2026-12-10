@@ -5,7 +5,7 @@
 //! the in-memory counters in Prometheus text exposition format 0.0.4.
 
 use std::fmt::Write;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// Fixed histogram bucket upper bounds (seconds) for redirect handling latency.
@@ -62,6 +62,9 @@ pub struct Metrics {
     http_3xx: AtomicU64,
     http_4xx: AtomicU64,
     http_5xx: AtomicU64,
+
+    click_queue_dropped: AtomicU64,
+    maintenance_last_success_unix: AtomicI64,
 }
 
 impl Default for Metrics {
@@ -86,6 +89,8 @@ impl Metrics {
             http_3xx: AtomicU64::new(0),
             http_4xx: AtomicU64::new(0),
             http_5xx: AtomicU64::new(0),
+            click_queue_dropped: AtomicU64::new(0),
+            maintenance_last_success_unix: AtomicI64::new(0),
         }
     }
 
@@ -130,8 +135,24 @@ impl Metrics {
         counter.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// Record a click dropped because the background writer queue was full.
+    pub fn record_click_dropped(&self) {
+        self.click_queue_dropped.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Record the Unix timestamp (seconds) of the last successful maintenance pass.
+    pub fn record_maintenance_success(&self, unix_seconds: i64) {
+        self.maintenance_last_success_unix
+            .store(unix_seconds.max(0), Ordering::Relaxed);
+    }
+
     /// Render all metrics in Prometheus text exposition format 0.0.4.
     pub fn render(&self, db: DbMetricsSnapshot) -> String {
+        self.render_with_queue(db, 0)
+    }
+
+    /// Render all metrics including the live background click queue depth.
+    pub fn render_with_queue(&self, db: DbMetricsSnapshot, click_queue_depth: usize) -> String {
         let mut out = String::with_capacity(2048);
 
         // Redirect outcome counter
@@ -173,15 +194,31 @@ impl Metrics {
         );
         let _ = writeln!(out, "# TYPE urlet_redirect_duration_seconds histogram");
         let mut cumulative = 0u64;
-        for ((label, _), bucket) in REDIRECT_BUCKETS.iter().zip(self.redirect_buckets.iter()) {
+        let mut prev_bound = 0.0_f64;
+        for ((label, bound), bucket) in REDIRECT_BUCKETS.iter().zip(self.redirect_buckets.iter()) {
+            debug_assert!(
+                *bound > prev_bound,
+                "histogram bucket bounds must be strictly increasing"
+            );
+            prev_bound = *bound;
+            let prev = cumulative;
             cumulative = cumulative.saturating_add(bucket.load(Ordering::Relaxed));
+            debug_assert!(
+                cumulative >= prev,
+                "histogram cumulative buckets must be monotonic"
+            );
             let _ = writeln!(
                 out,
                 "urlet_redirect_duration_seconds_bucket{{le=\"{label}\"}} {cumulative}"
             );
         }
+        let prev = cumulative;
         cumulative =
             cumulative.saturating_add(self.redirect_bucket_overflow.load(Ordering::Relaxed));
+        debug_assert!(
+            cumulative >= prev,
+            "+Inf histogram bucket must be >= final finite bucket"
+        );
         let _ = writeln!(
             out,
             "urlet_redirect_duration_seconds_bucket{{le=\"+Inf\"}} {cumulative}"
@@ -228,6 +265,39 @@ impl Metrics {
             out,
             "urlet_uptime_seconds {}",
             self.started_at.elapsed().as_secs()
+        );
+
+        // Background click queue and maintenance telemetry
+        let _ = writeln!(
+            out,
+            "# HELP urlet_click_queue_depth Current number of clicks queued for asynchronous persistence."
+        );
+        let _ = writeln!(out, "# TYPE urlet_click_queue_depth gauge");
+        let _ = writeln!(out, "urlet_click_queue_depth {click_queue_depth}");
+
+        let _ = writeln!(
+            out,
+            "# HELP urlet_click_queue_dropped_total Total number of clicks dropped because the queue was full."
+        );
+        let _ = writeln!(out, "# TYPE urlet_click_queue_dropped_total counter");
+        let _ = writeln!(
+            out,
+            "urlet_click_queue_dropped_total {}",
+            self.click_queue_dropped.load(Ordering::Relaxed)
+        );
+
+        let _ = writeln!(
+            out,
+            "# HELP urlet_maintenance_last_success_timestamp_seconds Unix timestamp of the last successful background maintenance pass (0 if not yet run)."
+        );
+        let _ = writeln!(
+            out,
+            "# TYPE urlet_maintenance_last_success_timestamp_seconds gauge"
+        );
+        let _ = writeln!(
+            out,
+            "urlet_maintenance_last_success_timestamp_seconds {}",
+            self.maintenance_last_success_unix.load(Ordering::Relaxed)
         );
 
         // Database gauges
@@ -332,5 +402,38 @@ mod tests {
         assert!(!body.contains("urlet_urls_active"));
         assert!(!body.contains("urlet_urls_total"));
         assert!(!body.contains("urlet_users_total"));
+    }
+
+    #[test]
+    fn renders_click_queue_and_maintenance_telemetry() {
+        let metrics = Metrics::new();
+        metrics.record_click_dropped();
+        metrics.record_click_dropped();
+        metrics.record_maintenance_success(-42);
+        let clamped = metrics.render_with_queue(
+            DbMetricsSnapshot {
+                up: true,
+                urls_active: 0,
+                urls_total: 0,
+                users_total: 0,
+            },
+            7,
+        );
+        assert!(clamped.contains("urlet_click_queue_depth 7\n"));
+        assert!(clamped.contains("urlet_click_queue_dropped_total 2\n"));
+        assert!(clamped.contains("urlet_maintenance_last_success_timestamp_seconds 0\n"));
+
+        metrics.record_maintenance_success(1_700_000_000);
+        let updated = metrics.render_with_queue(
+            DbMetricsSnapshot {
+                up: true,
+                urls_active: 0,
+                urls_total: 0,
+                users_total: 0,
+            },
+            0,
+        );
+        assert!(updated.contains("urlet_click_queue_depth 0\n"));
+        assert!(updated.contains("urlet_maintenance_last_success_timestamp_seconds 1700000000\n"));
     }
 }

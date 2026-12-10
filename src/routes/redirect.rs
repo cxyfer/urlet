@@ -181,12 +181,18 @@ async fn redirect_inner(
                 }
             }
             let has_password = url.has_password();
-            if has_password && !is_unlocked(&state, &client, &domain.hostname, &url.slug) {
+            let unlocked =
+                has_password && is_unlocked(&state, &client, &domain.hostname, &url.slug);
+            if has_password && !unlocked {
                 return Ok((
                     password_page(&state, &url.slug, None, StatusCode::OK),
                     RedirectOutcome::Password,
                 ));
             }
+            debug_assert!(
+                !has_password || unlocked,
+                "NoTargetLeakWhileLocked: redirect/splash must never execute for a locked link"
+            );
             spawn_click(&state, &client, &url);
             // A password page is the only interstitial a protected link shows:
             // after a successful unlock the visitor goes straight to the target.

@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 use crate::config::Config;
 use crate::db::clicks::{self, NewClick};
 use crate::services::domains::DomainRegistry;
+use crate::services::metrics::Metrics;
 use crate::services::settings::Settings;
 use crate::services::{secret, time, ua};
 
@@ -35,9 +36,20 @@ pub struct ClickInput {
 }
 
 /// Handle to the background click writer.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ClickRecorder {
     sender: mpsc::Sender<ClickInput>,
+    capacity: usize,
+    metrics: Option<Arc<Metrics>>,
+}
+
+impl std::fmt::Debug for ClickRecorder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClickRecorder")
+            .field("capacity", &self.capacity)
+            .field("queue_depth", &self.queue_depth())
+            .finish()
+    }
 }
 
 impl ClickRecorder {
@@ -49,7 +61,31 @@ impl ClickRecorder {
         domains: Arc<DomainRegistry>,
         capacity: usize,
     ) -> Self {
-        let (sender, mut receiver) = mpsc::channel::<ClickInput>(capacity.max(1));
+        Self::start_inner(pool, config, settings, domains, capacity, None)
+    }
+
+    /// Start the writer task wired to `metrics` for drop telemetry.
+    pub fn start_with_metrics(
+        pool: Pool,
+        config: Arc<Config>,
+        settings: Arc<Settings>,
+        domains: Arc<DomainRegistry>,
+        capacity: usize,
+        metrics: Arc<Metrics>,
+    ) -> Self {
+        Self::start_inner(pool, config, settings, domains, capacity, Some(metrics))
+    }
+
+    fn start_inner(
+        pool: Pool,
+        config: Arc<Config>,
+        settings: Arc<Settings>,
+        domains: Arc<DomainRegistry>,
+        capacity: usize,
+        metrics: Option<Arc<Metrics>>,
+    ) -> Self {
+        let capacity = capacity.max(1);
+        let (sender, mut receiver) = mpsc::channel::<ClickInput>(capacity);
         tokio::spawn(async move {
             while let Some(input) = receiver.recv().await {
                 if !settings.analytics_enabled() {
@@ -60,7 +96,16 @@ impl ClickRecorder {
                 }
             }
         });
-        Self { sender }
+        Self {
+            sender,
+            capacity,
+            metrics,
+        }
+    }
+
+    /// Approximate number of clicks currently waiting in the bounded channel.
+    pub fn queue_depth(&self) -> usize {
+        self.capacity.saturating_sub(self.sender.capacity())
     }
 
     /// Queue a click. Never blocks and never fails the caller.
@@ -68,6 +113,9 @@ impl ClickRecorder {
         match self.sender.try_send(input) {
             Ok(()) => {}
             Err(mpsc::error::TrySendError::Full(dropped)) => {
+                if let Some(metrics) = &self.metrics {
+                    metrics.record_click_dropped();
+                }
                 tracing::warn!(
                     url_id = dropped.url_id,
                     "click queue is full, dropping click"
@@ -178,5 +226,48 @@ mod tests {
         };
         let cloned = input.clone();
         assert_eq!(cloned.url_id, 1);
+    }
+
+    #[test]
+    fn full_queue_tracks_depth_and_increments_drop_metric() {
+        let (sender, mut receiver) = mpsc::channel::<ClickInput>(1);
+        let metrics = Arc::new(Metrics::new());
+        let recorder = ClickRecorder {
+            sender,
+            capacity: 1,
+            metrics: Some(metrics.clone()),
+        };
+
+        let sample = ClickInput {
+            url_id: 42,
+            ip_hash: None,
+            user_agent: None,
+            referrer: None,
+            password_protected: false,
+        };
+
+        assert_eq!(recorder.queue_depth(), 0);
+        recorder.record(sample.clone());
+        assert_eq!(recorder.queue_depth(), 1);
+
+        // Channel is now full: second click must be dropped and counted.
+        recorder.record(sample);
+        assert_eq!(recorder.queue_depth(), 1);
+
+        let rendered = metrics.render_with_queue(
+            crate::services::metrics::DbMetricsSnapshot {
+                up: true,
+                urls_active: 0,
+                urls_total: 0,
+                users_total: 0,
+            },
+            recorder.queue_depth(),
+        );
+        assert!(rendered.contains("urlet_click_queue_depth 1\n"));
+        assert!(rendered.contains("urlet_click_queue_dropped_total 1\n"));
+
+        // Draining the queued entry restores depth to 0.
+        assert!(receiver.try_recv().is_ok());
+        assert_eq!(recorder.queue_depth(), 0);
     }
 }

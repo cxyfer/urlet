@@ -298,10 +298,15 @@ fn spawn_maintenance(state: AppState) {
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
-            if let Err(err) =
-                crate::services::admin::run_maintenance(&state.db, &state.settings).await
-            {
-                tracing::warn!(error = %err, "maintenance pass failed");
+            match crate::services::admin::run_maintenance(&state.db, &state.settings).await {
+                Ok(_) => {
+                    state
+                        .metrics
+                        .record_maintenance_success(state.clock.now_utc().unix_timestamp());
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "maintenance pass failed");
+                }
             }
         }
     });
