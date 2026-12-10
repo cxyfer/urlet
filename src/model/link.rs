@@ -6,7 +6,6 @@
 
 use std::fmt;
 
-use rand::Rng;
 use serde::Serialize;
 
 use crate::error::{AppError, Result};
@@ -291,11 +290,15 @@ impl ValidSlug {
 
     /// Generate a random non-reserved base62 slug of `length` characters.
     pub fn generate(length: usize) -> Self {
+        Self::generate_with(length, &crate::model::runtime::SystemRng::new())
+    }
+
+    /// Generate a random non-reserved base62 slug using an injectable [`crate::model::RngSource`].
+    pub fn generate_with(length: usize, rng: &dyn crate::model::RngSource) -> Self {
         let length = length.clamp(MIN_SLUG_LEN, MAX_SLUG_LEN);
-        let mut rng = rand::thread_rng();
         loop {
             let candidate: String = (0..length)
-                .map(|_| SLUG_ALPHABET[rng.gen_range(0..SLUG_ALPHABET.len())] as char)
+                .map(|_| SLUG_ALPHABET[rng.gen_range_usize(SLUG_ALPHABET.len())] as char)
                 .collect();
             if !is_reserved_slug(&candidate) {
                 debug_assert!(Self::parse(&candidate).is_ok());

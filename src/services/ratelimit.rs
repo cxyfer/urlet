@@ -14,10 +14,12 @@
 //! before a bucket that has been drained.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
+
+use crate::model::{Clock, SystemClock};
 
 /// Default cap on tracked keys per limiter, protects memory against key flooding.
 pub const MAX_BUCKETS: usize = 50_000;
@@ -118,6 +120,7 @@ impl Inner {
 pub struct RateLimiter {
     limit: Limit,
     max_buckets: usize,
+    clock: Arc<dyn Clock>,
     inner: Mutex<Inner>,
 }
 
@@ -128,9 +131,15 @@ impl RateLimiter {
 
     /// A limiter tracking at most `max_buckets` keys.
     pub fn with_max_buckets(limit: Limit, max_buckets: usize) -> Self {
+        Self::with_clock(limit, max_buckets, Arc::new(SystemClock::new()))
+    }
+
+    /// A limiter driven by an injectable [`Clock`].
+    pub fn with_clock(limit: Limit, max_buckets: usize, clock: Arc<dyn Clock>) -> Self {
         Self {
             limit,
             max_buckets: max_buckets.max(1),
+            clock,
             inner: Mutex::new(Inner::default()),
         }
     }
@@ -143,7 +152,7 @@ impl RateLimiter {
     ///
     /// Returns `Err(retry_after_seconds)` when the bucket is empty.
     pub fn check(&self, key: &str) -> Result<(), u64> {
-        self.check_at(key, Instant::now())
+        self.check_at(key, self.clock.monotonic_instant())
     }
 
     fn check_at(&self, key: &str, now: Instant) -> Result<(), u64> {
@@ -255,7 +264,12 @@ impl Limiters {
 
     /// Every limiter capped at `max_buckets` keys.
     pub fn with_max_buckets(max_buckets: usize) -> Self {
-        let limiter = |limit| RateLimiter::with_max_buckets(limit, max_buckets);
+        Self::with_clock(max_buckets, Arc::new(SystemClock::new()))
+    }
+
+    /// Every limiter capped at `max_buckets` keys and driven by `clock`.
+    pub fn with_clock(max_buckets: usize, clock: Arc<dyn Clock>) -> Self {
+        let limiter = |limit| RateLimiter::with_clock(limit, max_buckets, clock.clone());
         Self {
             login_ip: limiter(limits::LOGIN_IP),
             login: limiter(limits::LOGIN),

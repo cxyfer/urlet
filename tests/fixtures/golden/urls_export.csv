@@ -1,0 +1,3 @@
+id,domain,slug,short_url,target_url,title,tags,redirect_code,redirect_mode,is_active,has_password,expires_at,max_clicks,click_count,created_at,updated_at
+<ID>,localhost:8080,plain-link,http://localhost:8080/plain-link,https://example.com/a,Plain title,alpha;beta,302,direct,true,false,,,0,<TS>,<TS>
+<ID>,localhost:8080,formula-link,http://localhost:8080/formula-link,https://example.com/b,"'=CMD|' /C calc'!A0, ""quoted""",'+plus,302,direct,true,false,,,0,<TS>,<TS>

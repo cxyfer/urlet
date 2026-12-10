@@ -6,10 +6,11 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 
 use crate::config::Config;
+use crate::model::{Clock, RngSource, SystemClock, SystemRng};
 use crate::services::click::ClickRecorder;
 use crate::services::domains::DomainRegistry;
 use crate::services::metrics::Metrics;
-use crate::services::ratelimit::Limiters;
+use crate::services::ratelimit::{Limiters, MAX_BUCKETS};
 use crate::services::settings::Settings;
 use crate::services::theme::ThemeRegistry;
 
@@ -26,11 +27,33 @@ pub struct AppState {
     /// In-memory Prometheus metrics counters and histograms.
     pub metrics: Arc<Metrics>,
     pub clicks: ClickRecorder,
+    /// Wall and monotonic clock (injectable in tests for deterministic replay).
+    pub clock: Arc<dyn Clock>,
+    /// Randomness source (injectable in tests for deterministic replay).
+    pub rng: Arc<dyn RngSource>,
     pub started_at: OffsetDateTime,
 }
 
 impl AppState {
     pub fn new(config: Config, db: Pool, settings: Settings) -> Self {
+        Self::with_runtime(
+            config,
+            db,
+            settings,
+            Arc::new(SystemClock::new()),
+            Arc::new(SystemRng::new()),
+        )
+    }
+
+    /// Construct application state with explicit [`Clock`] and [`RngSource`]
+    /// implementations (used by deterministic integration tests).
+    pub fn with_runtime(
+        config: Config,
+        db: Pool,
+        settings: Settings,
+        clock: Arc<dyn Clock>,
+        rng: Arc<dyn RngSource>,
+    ) -> Self {
         let config = Arc::new(config);
         let settings = Arc::new(settings);
         let domains = Arc::new(DomainRegistry::new(&config.base_host));
@@ -42,16 +65,20 @@ impl AppState {
             domains.clone(),
             crate::services::click::QUEUE_CAPACITY,
         );
+        let started_at = clock.now_utc();
+        let limiters = Arc::new(Limiters::with_clock(MAX_BUCKETS, clock.clone()));
         Self {
             config,
             db,
             settings,
             domains,
             themes,
-            limiters: Arc::new(Limiters::new()),
+            limiters,
             metrics: Arc::new(Metrics::new()),
             clicks,
-            started_at: OffsetDateTime::now_utc(),
+            clock,
+            rng,
+            started_at,
         }
     }
 
@@ -64,7 +91,7 @@ impl AppState {
     }
 
     pub fn uptime_seconds(&self) -> i64 {
-        (OffsetDateTime::now_utc() - self.started_at)
+        (self.clock.now_utc() - self.started_at)
             .whole_seconds()
             .max(0)
     }

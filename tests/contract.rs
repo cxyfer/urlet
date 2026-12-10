@@ -12,9 +12,12 @@
 //! fails loudly on a shape it does not understand, and a size guard below makes
 //! a parser that silently matches nothing fail the test rather than pass it.
 
+mod common;
+
 use std::collections::BTreeSet;
 
-use serde_json::Value;
+use axum::http::StatusCode;
+use serde_json::{json, Value};
 
 /// Every router source this test reads, paired with its path.
 ///
@@ -362,5 +365,123 @@ fn the_endpoints_outside_the_api_match_the_root_router() {
             "{name}: the root endpoints and the router disagree:{}",
             report(&missing, &undocumented)
         );
+    }
+}
+
+#[tokio::test]
+async fn live_api_responses_match_openapi_schemas() {
+    use common::openapi::assert_matches_response;
+    use common::{patch_json_as, TestApp};
+
+    let app = TestApp::spawn().await;
+
+    // Public health endpoint.
+    let health = app.get("/health").await;
+    assert_eq!(health.status, StatusCode::OK);
+    assert_matches_response("GET", "/health", 200, &health.json());
+
+    // Unauthenticated 401 error shape.
+    let unauth = app.get("/api/v1/auth/me").await;
+    assert_eq!(unauth.status, StatusCode::UNAUTHORIZED);
+    assert_matches_response("GET", "/api/v1/auth/me", 401, &unauth.json());
+
+    // Register first user (admin) and validate response schema.
+    let reg = app
+        .post_json(
+            "/api/v1/auth/register",
+            json!({ "email": "contract-admin@example.com", "password": "strongpassword123" }),
+        )
+        .await;
+    assert_eq!(reg.status, StatusCode::CREATED);
+    assert_matches_response("POST", "/api/v1/auth/register", 201, &reg.json());
+    let cookie = reg.session_cookie().expect("session cookie");
+
+    // Auth /me.
+    let me = app.get_as("/api/v1/auth/me", &cookie).await;
+    assert_eq!(me.status, StatusCode::OK);
+    assert_matches_response("GET", "/api/v1/auth/me", 200, &me.json());
+
+    // Create, list, get and patch a short link.
+    let created = app
+        .post_json_as(
+            "/api/v1/urls",
+            json!({
+                "target_url": "https://example.com/contract",
+                "slug": "contract-demo",
+                "title": "Contract Link",
+                "tags": ["contract"]
+            }),
+            &cookie,
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let created_json = created.json();
+    assert_matches_response("POST", "/api/v1/urls", 201, &created_json);
+    let url_id = created_json["id"].as_i64().expect("link id");
+
+    let list = app.get_as("/api/v1/urls", &cookie).await;
+    assert_eq!(list.status, StatusCode::OK);
+    assert_matches_response("GET", "/api/v1/urls", 200, &list.json());
+
+    let detail = app.get_as(&format!("/api/v1/urls/{url_id}"), &cookie).await;
+    assert_eq!(detail.status, StatusCode::OK);
+    assert_matches_response("GET", "/api/v1/urls/{id}", 200, &detail.json());
+
+    let public_meta = app.get("/api/v1/public/urls/contract-demo").await;
+    assert_eq!(public_meta.status, StatusCode::OK);
+    assert_matches_response(
+        "GET",
+        "/api/v1/public/urls/{slug}",
+        200,
+        &public_meta.json(),
+    );
+
+    let updated = app
+        .send(patch_json_as(
+            &format!("/api/v1/urls/{url_id}"),
+            json!({ "title": "Updated Title" }),
+            &cookie,
+        ))
+        .await;
+    assert_eq!(updated.status, StatusCode::OK);
+    assert_matches_response("PATCH", "/api/v1/urls/{id}", 200, &updated.json());
+
+    // 404 error shape.
+    let missing = app.get_as("/api/v1/urls/999999", &cookie).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    assert_matches_response("GET", "/api/v1/urls/{id}", 404, &missing.json());
+
+    // Domains, tags and API tokens.
+    let domains = app.get_as("/api/v1/domains", &cookie).await;
+    assert_eq!(domains.status, StatusCode::OK);
+    assert_matches_response("GET", "/api/v1/domains", 200, &domains.json());
+
+    let tags = app.get_as("/api/v1/tags", &cookie).await;
+    assert_eq!(tags.status, StatusCode::OK);
+    assert_matches_response("GET", "/api/v1/tags", 200, &tags.json());
+
+    let token_create = app
+        .post_json_as(
+            "/api/v1/tokens",
+            json!({ "name": "contract-token" }),
+            &cookie,
+        )
+        .await;
+    assert_eq!(token_create.status, StatusCode::CREATED);
+    assert_matches_response("POST", "/api/v1/tokens", 201, &token_create.json());
+
+    let tokens = app.get_as("/api/v1/tokens", &cookie).await;
+    assert_eq!(tokens.status, StatusCode::OK);
+    assert_matches_response("GET", "/api/v1/tokens", 200, &tokens.json());
+
+    // Admin surfaces.
+    for path in [
+        "/api/v1/admin/groups",
+        "/api/v1/admin/settings",
+        "/api/v1/admin/themes",
+    ] {
+        let resp = app.get_as(path, &cookie).await;
+        assert_eq!(resp.status, StatusCode::OK, "{path}");
+        assert_matches_response("GET", path, 200, &resp.json());
     }
 }
