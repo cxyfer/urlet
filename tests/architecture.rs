@@ -703,26 +703,48 @@ fn portable_sql_scanner_catches_non_portable_constructs() {
 // 5. Bilingual documentation mirror parity
 // -----------------------------------------------------------------------------
 
+fn collect_markdown_relpaths(dir: &Path, skip_top_dirs: &[&str]) -> BTreeSet<String> {
+    fn walk(
+        base: &Path,
+        current: &Path,
+        is_top: bool,
+        skip_top_dirs: &[&str],
+        out: &mut BTreeSet<String>,
+    ) {
+        let Ok(entries) = fs::read_dir(current) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if path.is_dir() {
+                if is_top && skip_top_dirs.iter().any(|skip| *skip == name_str) {
+                    continue;
+                }
+                walk(base, &path, false, skip_top_dirs, out);
+            } else if path.extension().and_then(|s| s.to_str()) == Some("md") {
+                let rel = path
+                    .strip_prefix(base)
+                    .expect("strip base")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(rel);
+            }
+        }
+    }
+
+    let mut out = BTreeSet::new();
+    walk(dir, dir, true, skip_top_dirs, &mut out);
+    out
+}
+
 #[test]
 fn bilingual_docs_are_mirrored() {
     let root = repo_root();
-    let en_docs: BTreeSet<String> = fs::read_dir(root.join("docs"))
-        .expect("read docs/")
-        .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.path().is_file() && e.path().extension().and_then(|s| s.to_str()) == Some("md")
-        })
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-
-    let zh_docs: BTreeSet<String> = fs::read_dir(root.join("docs/zh-TW"))
-        .expect("read docs/zh-TW/")
-        .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.path().is_file() && e.path().extension().and_then(|s| s.to_str()) == Some("md")
-        })
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    // Skip `zh-TW` (the mirror root itself) and `aegis` (historical work logs).
+    let en_docs = collect_markdown_relpaths(&root.join("docs"), &["zh-TW", "aegis"]);
+    let zh_docs = collect_markdown_relpaths(&root.join("docs/zh-TW"), &["aegis"]);
 
     // Root-level documents that mirror into `docs/zh-TW/`.
     let root_mirrored: BTreeSet<String> = ["RELEASING.md", "SECURITY.md"]
