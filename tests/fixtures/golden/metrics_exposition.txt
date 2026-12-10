@@ -30,6 +30,15 @@ urlet_http_requests_total{class="5xx"} 0
 # HELP urlet_uptime_seconds Process uptime in seconds.
 # TYPE urlet_uptime_seconds gauge
 urlet_uptime_seconds <NUM>
+# HELP urlet_click_queue_depth Current number of clicks queued for asynchronous persistence.
+# TYPE urlet_click_queue_depth gauge
+urlet_click_queue_depth 0
+# HELP urlet_click_queue_dropped_total Total number of clicks dropped because the queue was full.
+# TYPE urlet_click_queue_dropped_total counter
+urlet_click_queue_dropped_total 0
+# HELP urlet_maintenance_last_success_timestamp_seconds Unix timestamp of the last successful background maintenance pass (0 if not yet run).
+# TYPE urlet_maintenance_last_success_timestamp_seconds gauge
+urlet_maintenance_last_success_timestamp_seconds 0
 # HELP urlet_db_up Whether the database responded to the scrape query (1 = up, 0 = down).
 # TYPE urlet_db_up gauge
 urlet_db_up 1

@@ -58,12 +58,14 @@ impl AppState {
         let settings = Arc::new(settings);
         let domains = Arc::new(DomainRegistry::new(&config.base_host));
         let themes = Arc::new(ThemeRegistry::new());
-        let clicks = ClickRecorder::start(
+        let metrics = Arc::new(Metrics::new());
+        let clicks = ClickRecorder::start_with_metrics(
             db.clone(),
             config.clone(),
             settings.clone(),
             domains.clone(),
             crate::services::click::QUEUE_CAPACITY,
+            metrics.clone(),
         );
         let started_at = clock.now_utc();
         let limiters = Arc::new(Limiters::with_clock(MAX_BUCKETS, clock.clone()));
@@ -74,7 +76,7 @@ impl AppState {
             domains,
             themes,
             limiters,
-            metrics: Arc::new(Metrics::new()),
+            metrics,
             clicks,
             clock,
             rng,

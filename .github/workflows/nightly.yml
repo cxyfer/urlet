@@ -1,0 +1,103 @@
+name: Nightly reliability checks
+
+# Deep verification suites under Layers 2, 3 and 4 of `docs/RELIABILITY.md`.
+# Kept on a daily schedule + manual dispatch so pull-request CI stays fast.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  proptest-extended:
+    name: Extended property tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run proptest with 2000 cases per property
+        env:
+          PROPTEST_CASES: "2000"
+        run: cargo test --locked --test properties
+
+  dependency-audit:
+    name: Dependency audit (cargo-deny & cargo-machete)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete
+      - name: Check for unused dependencies
+        run: cargo machete .
+
+  tla-model-check:
+    name: TLA+ model checking (TLC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download tla2tools.jar
+        run: |
+          curl -fsSL -o /tmp/tla2tools.jar \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+      - name: Check WriteSerializationAndQuota.tla
+        run: |
+          java -XX:+UseParallelGC -cp /tmp/tla2tools.jar tlc2.TLC \
+            -workers auto \
+            -config docs/formal/WriteSerializationAndQuota.cfg \
+            docs/formal/WriteSerializationAndQuota.tla
+      - name: Check RedirectStateMachine.tla
+        run: |
+          java -XX:+UseParallelGC -cp /tmp/tla2tools.jar tlc2.TLC \
+            -workers auto \
+            -config docs/formal/RedirectStateMachine.cfg \
+            docs/formal/RedirectStateMachine.tla
+
+  mutants:
+    name: Scoped mutation testing (cargo-mutants)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - name: Run cargo-mutants on security and policy core
+        run: cargo mutants --config .cargo/mutants.toml --no-shuffle
+
+  fuzz-smoke:
+    name: Fuzzing smoke check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - name: Run each fuzz target for 15 seconds
+        run: |
+          for target in target_validate url_cleaning guest_allowlist custom_theme_css; do
+            echo "==> fuzzing $target"
+            cargo +nightly fuzz run "$target" -- -max_total_time=15
+          done

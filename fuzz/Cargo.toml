@@ -1,0 +1,47 @@
+# Standalone cargo-fuzz crate isolated from the root Cargo.lock
+# (docs/RELIABILITY.md, Layer 3).
+[package]
+name = "urlet-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+urlet = { path = ".." }
+
+# Keep this crate out of the root workspace so normal `cargo test`, MSRV 1.88
+# and release builds never touch nightly libfuzzer dependencies.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "target_validate"
+path = "fuzz_targets/target_validate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "url_cleaning"
+path = "fuzz_targets/url_cleaning.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "guest_allowlist"
+path = "fuzz_targets/guest_allowlist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "custom_theme_css"
+path = "fuzz_targets/custom_theme_css.rs"
+test = false
+doc = false
+bench = false

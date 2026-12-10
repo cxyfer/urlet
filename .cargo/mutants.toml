@@ -1,0 +1,17 @@
+# Scoped mutation-testing configuration for `cargo-mutants`
+# (docs/RELIABILITY.md, Layer 3 — runs in nightly CI, not PR CI).
+#
+# Focuses on security, parsing and policy cores rather than the full 32k LOC tree.
+examine_globs = [
+    "src/model/link.rs",
+    "src/services/target.rs",
+    "src/services/guest_allowlist.rs",
+    "src/services/url_cleaning.rs",
+    "src/services/limits.rs",
+    "src/services/domain_policy.rs",
+    "src/services/redirect_mode.rs",
+    "src/services/public_quota.rs",
+    "src/middleware/csrf.rs",
+    "src/middleware/auth.rs",
+]
+timeout = 60
