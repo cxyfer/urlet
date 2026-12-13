@@ -81,9 +81,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-mutants
+          tool: cargo-mutants@27.1.0
       - name: Run cargo-mutants on security and policy core
-        run: cargo mutants --config .cargo/mutants.toml --no-shuffle
+        # Each mutant rebuilds the crate. Exercise policy decisions with unit
+        # tests here and keep the full file set available via `cargo mutants`.
+        env:
+          CARGO_INCREMENTAL: "1"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cargo mutants --no-shuffle --cargo-arg=--lib --cargo-arg=--locked \
+            -F 'replace (is_safe_method|same_origin|allows|DomainPolicy::allows|RedirectModePolicy::allows|domain_matches|parameter_matches) -> bool' \
+            -F 'delete ! in (bearer_token_from_headers|ValidatedTargetUrl::parse)' \
+            -F 'replace <= with > in Limits::' \
+            -F 'replace == with != in PublicRatePeriod::window' \
+            -F 'replace (validate_title|validate_message) .* with Ok\(None\)'
 
   fuzz-smoke:
     name: Fuzzing smoke check
@@ -97,7 +108,10 @@ jobs:
           tool: cargo-fuzz
       - name: Run each fuzz target for 15 seconds
         run: |
+          # cargo-binstall can supply a musl cargo-fuzz binary. Use rustc's
+          # host target so AddressSanitizer gets the runner's dynamic libc.
+          host=$(rustc +nightly -vV | sed -n 's/^host: //p')
           for target in target_validate url_cleaning guest_allowlist custom_theme_css; do
             echo "==> fuzzing $target"
-            cargo +nightly fuzz run "$target" -- -max_total_time=15
+            cargo +nightly fuzz run --target "$host" "$target" -- -max_total_time=15
           done

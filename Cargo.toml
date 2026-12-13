@@ -65,6 +65,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"]
 flate2 = "1"
 thiserror = "1"
 
+# SQLx 0.8 requires the 0.30 API. Remove this bridge once SQLx accepts
+# libsqlite3-sys >= 0.39 on our MSRV (RUSTSEC-2026-0459).
+[patch.crates-io]
+libsqlite3-sys = { path = "compat/libsqlite3-sys" }
+
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["full"] }

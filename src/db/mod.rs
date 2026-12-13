@@ -634,6 +634,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bundled_sqlite_includes_the_wal_page_size_fix() {
+        sqlx::any::install_default_drivers();
+        let pool = AnyPoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .expect("SQLite pool");
+        let version: String = sqlx::query_scalar("SELECT sqlite_version()")
+            .fetch_one(&pool)
+            .await
+            .expect("runtime SQLite version");
+        let parts: Vec<u32> = version
+            .split('.')
+            .map(|part| part.parse().expect("numeric SQLite version"))
+            .collect();
+        assert!(
+            parts.as_slice() >= &[3, 54, 0],
+            "RUSTSEC-2026-0459: {version}"
+        );
+    }
+
+    #[tokio::test]
     async fn the_pool_opens_the_file_the_migrations_created() {
         // `dbs/../urlet.db` is `urlet.db` to the operating system, but URL
         // normalisation alone would turn it into `dbs/urlet.db`.
