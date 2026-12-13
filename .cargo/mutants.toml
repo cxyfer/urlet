@@ -14,4 +14,4 @@ examine_globs = [
     "src/middleware/csrf.rs",
     "src/middleware/auth.rs",
 ]
-timeout = 60
+minimum_test_timeout = 60

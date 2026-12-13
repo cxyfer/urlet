@@ -13,6 +13,10 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 urlet = { path = ".." }
 
+# Cargo only reads patches from the workspace root.
+[patch.crates-io]
+libsqlite3-sys = { path = "../compat/libsqlite3-sys" }
+
 # Keep this crate out of the root workspace so normal `cargo test`, MSRV 1.88
 # and release builds never touch nightly libfuzzer dependencies.
 [workspace]

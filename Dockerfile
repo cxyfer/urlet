@@ -24,6 +24,7 @@ WORKDIR /src
 # Every artifact of the stub crate must be removed afterwards: `COPY` preserves
 # the source mtimes from the build context, so a stale `liburlet*.rlib` would
 # look newer than the real sources and cargo would happily reuse it.
+COPY compat ./compat
 COPY Cargo.toml Cargo.lock ./
 RUN sed -i 's/^version = ".*"/version = "0.0.0"/' Cargo.toml \
     && sed -i '/^name = "urlet"$/,/^version = / s/^version = ".*"/version = "0.0.0"/' Cargo.lock \
